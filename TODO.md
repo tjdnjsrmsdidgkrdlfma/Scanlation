@@ -211,6 +211,8 @@ HTTP 클라이언트일 뿐이라 다른 프로세스의 GPU 링을 wedge시킬 
   감시 유닛 정규식은 253 이후 커널이 로그에서 뺀 `amdgpu: ` 접두를 선택으로 받는다([감시 유닛](deploy/llama.cpp-PaddleOCR-VL-For-Manga-watchdog.service.example), 2026-10-08 서버 반영).
 - [ ] **284의 효과 확인** — 자연 관찰로 본다. 기준선은 233의 11월 빈도로, 11-02~11-21의 20일에 7건이다. 쓰는 양이 같다면 284에서 2주 동안 한 건도 없을 확률은 1% 아래다(포아송 근사, 사고가 몰려 나는 것은 무시). 273 이후의 변경대로라면 남더라도 모양이 바뀐다 — 두 번째 타임아웃에 링 내용을 다 취소하므로 긴 매달림 대신 곧바로 DeviceLost로 죽고, 타임아웃 간격이 10초에서 2초가 된다. 그래도 남으면 펌웨어 → DPM `high` → `GGML_VK_MAX_NODES_PER_SUBMIT` 제거 순으로 하나씩, 끝으로 ELRepo `kernel-ml` 7.2.
   2026-10-08 21:34~23:11은 `amdgpu.runpm=1`로 돌아 9060 XT가 BOCO 대신 BACO로 잤다 — 이 구간의 기동은 통계에서 뺀다.
+  **쓴 양으로 센다.** 날짜만 세면 쓰지 않은 날도 「없었다」에 들어간다. 233 구간(11-02~11-21 16:46)에는 인식한 크롭이 2,302장이고 사고가 7건이다 — 330장에 한 건꼴이다. 같은 빈도라면 크롭 1,500장 동안 한 건도 없을 확률이 1%다. 크롭은 `journalctl -u llama.cpp-PaddleOCR-VL-For-Manga.service --since "2026-11-21 16:46" | grep -c 'prompt eval time'`, 사고는 `journalctl -k --since "2026-11-21 16:46" | grep -E 'ring comp_.* timeout'`으로 센다(커널 로그는 재부팅하면 `-b -1`로 앞 부팅을 본다). 사고는 세션 첫 제출로 몰리므로 기동 횟수(`grep -c Started`)도 함께 본다 — 233 구간은 36회다.
+  **2026-11-26 중간 점검 — 0건, 아직 아무것도 말하지 않는다.** 284에서 닷새 동안 크롭 169장, 기동 9회였다. 233 빈도대로면 169장에서 0건일 확률이 60%쯤이다.
 - [x] ~~**매달림 감지.**~~ **배포 (2026-09-24)** — [감시 유닛](deploy/llama.cpp-PaddleOCR-VL-For-Manga-watchdog.service.example)이
   이 카드의 `ring comp_.* timeout` 첫 줄에서 llama-server를 SIGKILL하고 `Restart=on-failure`(30초)에 넘긴다.
   이 카드의 timeout은 지금까지 전부 행이라 횟수를 세지 않는다. 목적은 복구가 아니라 **단축**이다(13분 반 → 1분 안팎).
