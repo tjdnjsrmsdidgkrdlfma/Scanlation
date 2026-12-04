@@ -54,6 +54,10 @@ def all_adapters() -> list[Adapter]:
                                  "Qwen3.6 27B dense (UD-Q4_K_XL)"),
         LlamaCppTranslateAdapter("Qwen3.6-35B-A3B", "unsloth/Qwen3.6-35B-A3B-GGUF",
                                  "Qwen3.6 35B-A3B MoE, 3B active (UD-Q4_K_XL)"),
+        # Its 20B n-gram table (11.5GB at this quant) is an input-layer lookup that
+        # llama.cpp keeps on the CPU side, so the card holds ~25GB of it.
+        LlamaCppTranslateAdapter("Qwen4-35B-A3B", "unsloth/Qwen4-35B-A3B-GGUF",
+                                 "Qwen4 35B-A3B MoE, 3B active + n-gram table (UD-Q4_K_XL)"),
     ]
 
 

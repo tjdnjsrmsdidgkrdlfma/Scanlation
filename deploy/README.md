@@ -16,6 +16,8 @@
 | `mi50-fan.service.example` + `mi50-fan.example` | MI50 junction 온도로 팬(`pwm4`) 제어 | ✅ |
 | `ollama.service.example` | **미배포** — 기각 기록용 | ✗ |
 
+번역 모델 후보는 [`translate-swap.sh`](translate-swap.sh)로 프로덕션 번역 유닛에 얹어 시험하고 되돌린다. 쓰는 법은 [translate-quality.md](../packages/scanlation-server/tools/translate-quality.md)의 「배포 서버에서 후보를 띄우는 법」.
+
 **MI50 팬**은 세 조각이 다 있어야 동작한다. 하나라도 빠지면 보드 EC가 팬을 되찾아가 **CPU 온도로** 돌린다 — 카드가 시원해도 시끄럽고, 카드가 뜨거워도 안 돈다.
 
 1. [`mi50-fan.example`](mi50-fan.example) → `/usr/local/sbin/mi50-fan`(755), [`mi50-fan.service.example`](mi50-fan.service.example) enable — junction 온도에 매핑한 커브. 유닛이 2번을 `Requires=`/`After=`로 건다
@@ -39,7 +41,8 @@
 ├── hf/                       HF_HOME. `-hf`로 받는 것 전부 (translate)
 │   └── hub/models--…
 └── gguf/                     손으로 넣거나 변환한 GGUF
-    └── paddleocr-vl/         recognize (모델 + mmproj)
+    ├── paddleocr-vl/         recognize (모델 + mmproj)
+    └── qwen4/                translate 후보 (translate-swap.sh로 시험)
 ```
 
 **한 뿌리로 두는 이유**: 백업 제외가 `/opt/models/**` 한 줄로 끝난다. 예전엔 `/opt/llama/hf-cache`·`/opt/llama/models`·`/root/.cache/huggingface`·`/opt/ollama/models`로 흩어져 있어서 timeshift 제외 목록이 실제 상태를 따라가지 못했다(모델이 스냅샷에 들어갔다).

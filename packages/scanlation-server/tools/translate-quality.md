@@ -16,8 +16,11 @@ detector·recognizer 때와 같은 방식으로, **사람이 눈으로 채점**�
 | `gemma-4-31B` | `unsloth/gemma-4-31B-it-qat-GGUF` | dense | ~18GB |
 | `Qwen3.6-27B` | `unsloth/Qwen3.6-27B-GGUF` | dense | ~17GB |
 | `Qwen3.6-35B-A3B` | `unsloth/Qwen3.6-35B-A3B-GGUF` | MoE, 3B active | ~20GB |
+| `Qwen4-35B-A3B` | `unsloth/Qwen4-35B-A3B-GGUF` | MoE, 3B active + n-gram 표 20B | 카드에 ~25GB, 표 11.5GB는 RAM |
 
-Gemma 4는 QAT(4비트로 학습된) 빌드가 있어 그걸 쓰고, QAT가 없는 Qwen3.6은 unsloth의 dynamic UD 양자화를 쓴다 — 각 진영에서 Q4로 실제 배포할 물건끼리 붙인다. 넷 다 MI50 32GB 한 장에 들어가지만 **동시에는 한 개만** 올라간다.
+Gemma 4는 QAT(4비트로 학습된) 빌드가 있어 그걸 쓰고, QAT가 없는 Qwen은 unsloth의 dynamic UD 양자화를 쓴다 — 각 진영에서 Q4로 실제 배포할 물건끼리 붙인다. 모두 MI50 32GB 한 장에 들어가지만 **동시에는 한 개만** 올라간다.
+
+Qwen4의 n-gram 표는 토큰마다 몇 줄만 꺼내 보는 입력 층이라 llama.cpp가 늘 CPU 쪽에 둔다. 그래서 받는 파일은 36GB여도 카드에는 본체만 올라간다. 이 구조(`qwen4exp`)는 프로덕션 llama.cpp보다 새 판에서 읽힌다.
 
 ## 돌리는 법
 
@@ -41,6 +44,21 @@ llama-server -hf unsloth/gemma-4-31B-it-qat-GGUF:UD-Q4_K_XL \
 ```
 
 `list`는 후보마다 지금 돌 수 있는지와, 못 돈다면 **띄워야 할 정확한 llama-server 커맨드**를 같이 찍는다.
+
+### 배포 서버에서 후보를 띄우는 법
+
+배포 서버에서는 1)을 llama-server를 따로 띄우지 않고 **프로덕션 번역 유닛째로** 한다. [deploy/translate-swap.sh](../../../deploy/translate-swap.sh)가 유닛에 후보 GGUF를 얹는다 — 같은 포트, 같은 GPU 핀, 같은 플래그다. 다른 인스턴스와 카드를 나눠 쓰지 않으니 측정이 오염되지 않고, 확장도 그대로 후보에 붙으므로 아래 「실사용 파이프라인」 시험도 같은 상태에서 한다.
+
+```sh
+# 서버에서
+bash translate-swap.sh start /opt/models/gguf/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+bash translate-swap.sh status      # 올라온 모델, MI50 VRAM·junction, 가드, 자동 복귀 시각
+bash translate-swap.sh restore     # 프로덕션 모델로 돌아간다
+```
+
+- 모델이 다 올라온 뒤 온도 가드가 켜진다. junction이 95°C 이상으로 **연속 3번** 읽히면 프로덕션으로 되돌린다. 가드 기록은 `journalctl -u translate-eval-guard`에 남는다.
+- `restore`를 잊어도 3시간 뒤(`start`의 둘째 인자로 바꾼다) 저절로 돌아오고, 재부팅해도 돌아온다. 유닛 변경을 `/run`에만 두기 때문이다.
+- 후보를 띄우는 바이너리는 기본이 `/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server`다. 프로덕션 llama.cpp(`/opt/llama/llama.cpp`)와 같은 저장소의 worktree에 같은 플래그(`GGML_VULKAN=ON`, `GGML_NATIVE=ON`, Release)로 빌드한 새 판이다. `LLAMA_SERVER`로 바꾼다.
 
 ## 결과물
 
