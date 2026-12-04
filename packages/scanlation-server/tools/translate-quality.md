@@ -51,7 +51,7 @@ llama-server -hf unsloth/gemma-4-31B-it-qat-GGUF:UD-Q4_K_XL \
 
 ```sh
 # 서버에서
-bash translate-swap.sh start /opt/models/gguf/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+bash translate-swap.sh start /opt/models/gguf/<후보>/<모델>-UD-Q4_K_XL-00001-of-0000N.gguf   # 나뉜 GGUF는 첫 조각을 준다
 bash translate-swap.sh status      # 올라온 모델, MI50 VRAM·junction, 가드, 자동 복귀 시각
 bash translate-swap.sh restore     # 프로덕션 모델로 돌아간다
 ```
