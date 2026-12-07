@@ -1,0 +1,6 @@
+# While the 9060 XT is busy every connection refuses a start of this proxy (its server's
+# gpu-hold fails). Those dependency failures did not count toward the start limit on
+# systemd 257; kept off so a systemd that does count them cannot stop the proxy, and with it
+# the socket, after a burst of refused requests.
+[Unit]
+StartLimitIntervalSec=0

@@ -11,6 +11,10 @@
 | `llama.cpp-PaddleOCR-VL-For-Manga-proxy.service.example` | 유휴 종료 프록시 | ✗ (socket이 띄움) |
 | `llama.cpp-PaddleOCR-VL-For-Manga.service.example` | recognize llama-server (:8091) | ✗ (proxy가 띄움) |
 | `llama.cpp-PaddleOCR-VL-For-Manga-watchdog.service.example` | 9060 XT 컴퓨트 링 행 시 llama-server SIGKILL | ✗ (recognize 서버가 띄움) |
+| `llama.cpp-PaddleOCR-VL-For-Manga.service.d/gpu-hold.conf.example` | recognize 서버를 9060 XT 줄에 세운다 — 곁 유닛을 `Requires=`·`After=` | drop-in (아래 「9060 XT 줄」) |
+| `llama.cpp-PaddleOCR-VL-For-Manga-proxy.service.d/gpu-hold.conf.example` | 거절된 시작이 프록시를 막지 않게 `StartLimitIntervalSec=0` | drop-in |
+| `llama.cpp-PaddleOCR-VL-For-Manga.socket.d/gpu-hold.conf.example` | 카드가 바쁠 때 연결을 바로 닫고(`FlushPending=yes`), 거절이 잇달아도 소켓이 꺼지지 않게(`TriggerLimitIntervalSec=0`) | drop-in |
+| `gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service.d/gpu-hold.conf.example` | 곁 유닛 — recognize 대신 9060 XT 줄을 쥔다. 이 파일은 줄에 보일 이름 | ✗ (recognize 서버가 띄움) |
 | `GPU-powercap.service.example` | 부팅 시 전력 캡 | ✅ |
 | `nct6687-load.service.example` | MI50 팬 제어용 `nct6687` 로드(재시도) | ✅ |
 | `mi50-fan.service.example` + `mi50-fan.example` | MI50 junction 온도로 팬(`pwm4`) 제어 | ✅ |
@@ -33,6 +37,45 @@
 **recognize는 온디맨드**다(socket activation): 유휴 5분에 프로세스가 내려가 VRAM을 놓고 카드가 D3cold까지 간다(amdgpu가 이 카드엔 BOCO 런타임 PM을 켠다). 콜드 스타트 ~2초. 세 유닛이 필요한 이유와 함정은 각 파일 주석과 [translate-ollama-gfx906.md](../packages/scanlation-server/tools/translate-ollama-gfx906.md)에 있다.
 
 **translate는 상주**다. amdgpu가 그 카드(MI50)엔 런타임 PM을 안 켜므로(`control=on` — auto는 Vega20의 BACO를 대상에서 뺀다) VRAM을 놓아도 절전 이득이 없고, 첫 요청 재로드(~5초)만 붙는다. **`amdgpu.runpm=1`로 BACO를 강제하지 않는다** — 카드는 잠들지만(잠들 때 `psp gfx command UNLOAD_TA failed (0x117)`) 잠든 뒤 첫 요청에 서버 전체가 멈췄고(내장 그래픽 화면이 초록색으로 굳었다) 전원을 끊어야 살아났다(2026-10-08, 커널 6.12.0-233.el10). 자세한 근거는 [translate-ollama-gfx906.md](../packages/scanlation-server/tools/translate-ollama-gfx906.md) §최종 절전 상태.
+
+## 9060 XT 줄 — 다른 GPU 작업과 겹치지 않게
+
+9060 XT는 recognize 말고도 서버의 다른 도구(SoundKit의 ACE-Step, ComfyUI)가 함께 쓴다. 이 카드에는 컴퓨트 소비자를 한 번에 하나만 둔다 — 둘이 겹치면 컴퓨트 링이 멈춘다([TODO.md](../TODO.md)). 그래서 서버에는 카드를 여는 모든 프로세스가 서는 줄이 하나 있다(`gpu` 명령, flock 하나). recognize는 코드를 고치지 않고 **곁 유닛** `gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service`가 대신 줄을 쥔다.
+
+- **공용 줄이 먼저 깔려 있어야 한다** — `/usr/local/bin/gpu`, `/usr/local/lib/gpugate/`, 곁 유닛 틀 `/etc/systemd/system/gpu-hold@.service`, 상태 폴더 설정 `/etc/tmpfiles.d/gpu.conf`. 원본과 까는 법은 이 저장소가 아니라 MyLife 저장소의 `server/gpu/`다. 없이 drop-in만 걸면 곁 유닛이 뜨지 못해 recognize도 뜨지 않는다.
+- **recognize는 기다리지 않는다.** 일괄 작업이 카드를 쥔 동안 들어온 요청은 연결이 바로 닫혀 실패하고, 그 페이지는 500이 된다. 거절될 때마다 저널에 `못 잡음 Scanlation 글자 인식 — 9060 XT 주인: …`이 남는다(`journalctl -t gpu`). 거절된 곁 유닛은 `failed`로 남고, 다음에 잡으면 풀린다.
+- **recognize가 떠 있으면 일괄 작업이 기다린다.** 곁 유닛은 서버가 떠 있는 동안(마지막 요청 5분 뒤까지) 줄을 쥐고, 서버가 유휴로 내려가면 같이 내려가 놓는다. 기다리는 쪽은 「Scanlation 글자 인식 — 요청이 끊기고 5분 뒤 내려간다」를 1분마다 찍는다.
+- **llama-server가 죽어 `Restart=on-failure`로 다시 뜰 때는 곁 유닛도 다시 뜬다.** 그 사이(30초) 줄이 비므로, 기다리던 일괄 작업이 먼저 잡으면 recognize의 재시작은 거절된다.
+
+drop-in 셋(서버·프록시·소켓)과 곁 유닛 파일의 까닭은 각 파일 주석에 있다. 같은 꼴의 더미 유닛(소켓 → 유휴 종료 프록시 → `StopWhenUnneeded` 서버)으로 시험했다(MyLife `server/gpu/test_hold.sh`): 카드가 바쁠 때 연결은 0초 만에 닫히고 거절된 시작은 연결마다 한 번이었다. 거절된 연결 25개를 잇달아 보내도 소켓이 살아 있었고, 일괄 작업이 끝난 뒤 첫 요청이 정상으로 돌았다. `FlushPending=no`이면 연결이 클라이언트 시간 제한까지 매달린 채 소켓이 쉬지 않고 다시 띄웠고, `TriggerLimitIntervalSec`을 기본값으로 두면 연결 25개에 소켓이 `trigger-limit-hit`로 꺼졌다.
+
+**걸기.** 이미 떠 있는 recognize는 다음에 내려갈 때까지 줄 밖에서 도므로, 내려가 있을 때 건다(`systemctl is-active llama.cpp-PaddleOCR-VL-For-Manga.service`가 `inactive`). `daemon-reload`만 하므로 소켓은 멈추지 않는다.
+
+```bash
+test -x /usr/local/bin/gpu && test -f /etc/systemd/system/gpu-hold@.service   # 공용 줄
+git -C /opt/Scanlation pull --ff-only
+D=/opt/Scanlation/deploy
+for u in llama.cpp-PaddleOCR-VL-For-Manga.service llama.cpp-PaddleOCR-VL-For-Manga-proxy.service \
+         llama.cpp-PaddleOCR-VL-For-Manga.socket gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; do
+  install -D -m 644 "$D/$u.d/gpu-hold.conf.example" "/etc/systemd/system/$u.d/gpu-hold.conf"
+done
+systemctl daemon-reload
+systemctl show -p Requires llama.cpp-PaddleOCR-VL-For-Manga.service                      # gpu-hold@…가 보인다
+systemctl show -p FlushPending,TriggerLimitIntervalUSec llama.cpp-PaddleOCR-VL-For-Manga.socket   # yes, 0
+```
+
+**되돌리기.** 파일을 지우고 다시 읽은 뒤 곁 유닛을 내린다. 그 순서면 곁 유닛을 내려도 recognize는 그대로 돈다(이미 `Requires=`가 빠졌다).
+
+```bash
+for u in llama.cpp-PaddleOCR-VL-For-Manga.service llama.cpp-PaddleOCR-VL-For-Manga-proxy.service \
+         llama.cpp-PaddleOCR-VL-For-Manga.socket gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; do
+  rm -f "/etc/systemd/system/$u.d/gpu-hold.conf"; rmdir --ignore-fail-on-non-empty "/etc/systemd/system/$u.d"
+done
+systemctl daemon-reload
+systemctl stop gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; systemctl reset-failed gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service
+```
+
+걸었는지는 `systemctl cat llama.cpp-PaddleOCR-VL-For-Manga.service`에 drop-in이 보이는지로 본다.
 
 ## 모델 레이아웃 — `/opt/models` 한 뿌리
 

@@ -1,0 +1,6 @@
+# The side unit that holds the 9060 XT queue for recognize. The unit itself comes from the
+# server-wide gpu-hold@.service template; this only names what others see while it holds
+# the card (`gpu who`, and the line a waiting SoundKit/ComfyUI job prints every minute).
+[Service]
+Environment="GPU_WHO=Scanlation 글자 인식"
+Environment="GPU_WHAT=요청이 끊기고 5분 뒤 내려간다"

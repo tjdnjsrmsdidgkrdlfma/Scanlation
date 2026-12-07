@@ -1,0 +1,14 @@
+# Put recognize in the 9060 XT queue -- the server-wide lock behind the `gpu` command
+# (/usr/local/bin/gpu and the gpu-hold@.service template; see deploy/README.md).
+# gpu-hold@<this unit> takes the lock before llama-server opens the card and keeps it for as
+# long as this unit is up (it is PartOf= this unit), so the StopWhenUnneeded idle exit still
+# gives the card back. The hold does not wait: while a batch job (SoundKit, ComfyUI) holds the
+# card it fails at once, this unit does not start, and the request fails instead of running
+# beside the batch job -- two compute consumers on this card is what wedges its ring.
+[Unit]
+Requires=gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service
+After=gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service
+# A refused start is a dependency failure and did not count toward the start limit on
+# systemd 257. Kept off so a systemd that does count them cannot lock recognize out after
+# a burst of refused requests.
+StartLimitIntervalSec=0

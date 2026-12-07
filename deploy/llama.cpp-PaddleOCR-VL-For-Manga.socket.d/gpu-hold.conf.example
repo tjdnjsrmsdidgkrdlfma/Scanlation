@@ -1,0 +1,11 @@
+[Socket]
+# While the 9060 XT is busy the proxy cannot start (its server's gpu-hold fails). With
+# Accept=no the refused connection stays in the backlog, the socket goes back to listening,
+# sees it again at once and retriggers in a tight loop while the client hangs until its own
+# timeout. FlushPending closes the pending connections whenever the socket goes back to
+# listening, so a busy card fails a request at once. The cost: a connection that lands in
+# the instant the proxy exits on idle is closed rather than served.
+FlushPending=yes
+# Each refused request is one trigger. The default limit (20 in 2s) takes the socket down
+# on a burst of refused requests, and recognize then stays dead after the batch job ends.
+TriggerLimitIntervalSec=0
