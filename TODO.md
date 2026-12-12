@@ -279,6 +279,15 @@ ollama처럼 /admin에서 여러 모델을 오가고 싶어지면 [llama-swap](h
 
 - [ ] 크롭 예산 게이트는 **실사용 크롭 분포가 메모리 문제를 실제로 만들 때만** 구현(그 전엔 과설계).
 
+## 번역 문맥 — 탭 제목을 넘긴다
+
+탭 제목에는 작품명·화수가 들어 있는 경우가 많다. 이것을 번역 모델에 문맥으로 주면 고유명사와 말투를 맞추는 데 도움이 될 것으로 본다.
+
+받을 자리는 이미 있다. [prompt.py](packages/scanlation-sdk/scanlation_sdk/prompt.py)의 `build_prompt`·`build_batch_prompt`가 `context`를 받고, 시스템 프롬프트가 「주어지면 문맥을 번역에 쓴다」고 지시하며, [http_translator.py](packages/scanlation-sdk/scanlation_sdk/http_translator.py)가 번역 옵션의 `context`를 읽는다. 채우는 쪽만 없다. 이 칸은 쓰이지 않는 코드처럼 보여도 이 항목의 자리이므로 지우지 않는다.
+
+- [ ] 확장이 요청에 탭 제목(`document.title`)을 실어 보내고, 서버가 그것을 번역 옵션 `context`로 넘긴다.
+- [ ] 캐시 키를 정한다. 캐시 키의 `opt_hash`가 번역 옵션 전체를 해시하므로, 제목을 그대로 넣으면 같은 이미지라도 탭 제목이 다를 때마다 캐시를 못 찾는다(`/run_lookup/` 포함). 문맥을 캐시 키에서 뺄지부터 정한다.
+
 ## 참고 — translate/MI50 남은 배포
 
 [translate-gpu-mi50.md](packages/scanlation-server/tools/translate-gpu-mi50.md)의 "남은 일"/"복구 런북" 참조:
