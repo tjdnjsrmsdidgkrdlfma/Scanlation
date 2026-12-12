@@ -138,14 +138,14 @@ def test_gate_width_follows_recognize_concurrency():
         st = AppState()
         eng = "rec-y"
         st.set_engines(None, eng, None)                         # make it the active recognizer
-        old_gate = st.gpu_gate
+        old_gate = st.inference_gate
         st.set_recognize_concurrency(eng, 4)
-        st.rebuild_gpu_gate()
-        assert st.gpu_gate is not old_gate                      # gate swapped...
-        assert st.gpu_gate._k == 4                              # ...at the pool's width
+        st.rebuild_inference_gate()
+        assert st.inference_gate is not old_gate                      # gate swapped...
+        assert st.inference_gate._k == 4                              # ...at the pool's width
         st.set_recognize_concurrency(eng, None)                 # None resets to the global default
-        st.rebuild_gpu_gate()
-        assert st.gpu_gate._k == max(1, settings.recognize_concurrency)
+        st.rebuild_inference_gate()
+        assert st.inference_gate._k == max(1, settings.recognize_concurrency)
     finally:
         context.base_dir = saved_base
 

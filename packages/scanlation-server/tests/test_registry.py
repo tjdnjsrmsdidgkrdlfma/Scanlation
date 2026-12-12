@@ -1,10 +1,9 @@
 """Registry thread-safety — get() loads a key exactly once under concurrency.
 
-The registry's internal lock (registry._lock) replaces the external gpu_lock as
-the thing that keeps `registry.get` from double-loading an engine when two
-requests first-use the same key at once. These tests drive `get` from many
-threads (as the threadpool would once the gpu_lock is loosened) and assert the
-model is loaded once. They register a throwaway probe engine into the live
+The registry's internal lock (registry._lock) is what keeps `registry.get` from
+double-loading an engine when two requests first-use the same key at once. These
+tests drive `get` from many threads (as the request threadpool does) and assert
+the model is loaded once. They register a throwaway probe engine into the live
 singleton registry and MUST clean it out (finally) so later test modules that
 enumerate engines never see it.
 """

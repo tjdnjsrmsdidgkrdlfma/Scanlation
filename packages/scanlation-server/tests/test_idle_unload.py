@@ -3,7 +3,7 @@ VRAM; the window at 0 disables the sweep; a recently-used engine survives; and
 translators (HTTP/out-of-process) are never touched.
 
 sweep_once takes a monotonic ``now`` so these tests are deterministic — they load a
-probe, backdate its registry._last_used, and assert what the sweep does. gpu_gate is
+probe, backdate its registry._last_used, and assert what the sweep does. inference_gate is
 reset to a fresh (unbound) InferenceGate per run so each asyncio.run() loop can bind
 it without tripping asyncio's bound-to-a-different-loop guard.
 """
@@ -63,11 +63,11 @@ def _cleanup(role: str, name: str) -> None:
 def _run(coro):
     # Fresh unbound gate so this call's loop binds it; hand the next consumer a clean
     # one on the way out (asyncio primitives bind to the first loop that awaits them).
-    state.gpu_gate = InferenceGate(1)
+    state.inference_gate = InferenceGate(1)
     try:
         return asyncio.run(coro)
     finally:
-        state.gpu_gate = InferenceGate(1)
+        state.inference_gate = InferenceGate(1)
 
 
 def test_sweep_unloads_idle_local_engine():

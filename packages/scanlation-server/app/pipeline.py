@@ -1,6 +1,6 @@
 """The core pipeline: detect -> reading order -> deskew -> recognize -> translate.
 
-Runs synchronously (the route layer runs it in a threadpool under the GPU lock).
+Runs synchronously (the orchestrator runs each stage in a threadpool, recognize under the inference gate).
 Engine *instances* and per-engine option dicts are passed in, so the pipeline is
 fully decoupled from selection/registry — which is what lets tests drive it with
 dummy engines.
@@ -210,7 +210,7 @@ def translate_regions(
     opt_translate: dict[str, Any],
 ) -> list[ResultItem]:
     """Translate recognized (text, region) pairs -> the wire result list. This is
-    the LLM half of the pipeline — the route runs it OUTSIDE the GPU lock."""
+    the LLM half of the pipeline — the orchestrator runs it OFF the inference gate."""
     if not recognized:
         logger.info("translate: 0 texts (nothing recognized)")
         return []
@@ -253,7 +253,7 @@ def run_pipeline(
     opt_translate: dict[str, Any],
 ) -> list[ResultItem]:
     """Detect+recognize then translate — the composed reference path (tests, and
-    any single-call use). The route splits these two halves across the GPU lock."""
+    any single-call use). The orchestrator runs them as separate stages around the inference gate."""
     recognized, _timing = detect_and_recognize(
         img, detector=detector, recognizer=recognizer, src=src, opt_detect=opt_detect, opt_recognize=opt_recognize
     )

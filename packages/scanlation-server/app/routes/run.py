@@ -5,7 +5,7 @@
   * /run_pipeline/: client POSTs {md5, contents} -> md5(base64) verified, runs
 md5 is computed over the base64 *string* (not raw bytes) — mismatch => 400.
 
-The orchestration (plan, cache identity, GPU-lock sequencing, in-flight dedup)
+The orchestration (plan, cache identity, inference-gate sequencing, in-flight dedup)
 lives in ``app.orchestrator``; this module is just request validation and the
 error -> status-code mapping.
 """

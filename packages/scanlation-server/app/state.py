@@ -18,14 +18,13 @@ from .config import settings
 
 
 class InferenceGate:
-    """Bounded-concurrency reader/writer gate over the detect+recognize half.
+    """Bounded-concurrency reader/writer gate over the recognize stage.
 
-    Replaces the single ``gpu_lock`` mutex. Up to K *readers* (inference halves)
-    run at once, so several images' crops fan out into the shared recognize pool
-    together (cross-image overlap) instead of one image at a time. A *writer*
-    (lifecycle mutation: device/worker-count change, idle-unload) drains all K
-    permits for exclusivity against every in-flight reader — the invariant the old
-    single lock provided. K=1 is byte-identical to a single mutex (one reader at a
+    Up to K *readers* (recognize stages) run at once, so several images' crops fan
+    out into the shared recognize pool together (cross-image overlap) instead of one
+    image at a time. A *writer* (lifecycle mutation: device/worker-count change,
+    idle-unload) drains all K permits for exclusivity against every in-flight
+    reader. K=1 is byte-identical to a single mutex (one reader at a
     time; a writer takes the lone permit). K mirrors the active recognizer's
     worker-pool size (``resolve_recognize_concurrency``) — wider than the pool
     just queues crops, narrower starves it; the gate is rebuilt when it changes.
@@ -146,7 +145,7 @@ class AppState:
         # writers = lifecycle mutations (device/W change, idle-unload) drain all
         # permits. K=1 = single mutex. Translation (ollama) is a separate process and
         # runs off the gate, so one image's translate overlaps the next's recognize.
-        self.gpu_gate = InferenceGate(self.resolve_recognize_concurrency(self.selection.recognizer))
+        self.inference_gate = InferenceGate(self.resolve_recognize_concurrency(self.selection.recognizer))
         # Bound concurrent translations (they run off the inference gate) so many
         # in-flight images don't overrun the ollama backend's parallel slots.
         # Seeded from the persisted selection; swapped at runtime by set_client_config.
@@ -182,7 +181,7 @@ class AppState:
             self.selection.translator = translator
         self.save()
         if rec_changed:
-            self.rebuild_gpu_gate()  # the new recognizer's pool size sizes the gate
+            self.rebuild_inference_gate()  # the new recognizer's pool size sizes the gate
 
     def set_languages(self, lang_src: str, lang_dst: str) -> None:
         self.selection.lang_src = lang_src
@@ -225,12 +224,12 @@ class AppState:
         return max(1, int(self.selection.recognize_concurrency.get(
             engine_name, settings.recognize_concurrency)))
 
-    def rebuild_gpu_gate(self) -> None:
+    def rebuild_inference_gate(self) -> None:
         """Swap in a fresh gate sized for the ACTIVE recognizer's worker-pool size
         (the gate width mirrors the pool). In-flight readers finish on the old gate;
-        new requests use the new one (run_page reads state.gpu_gate each call) — the
+        new requests use the new one (run_page reads state.inference_gate each call) — the
         same runtime-swap pattern as translate_sem."""
-        self.gpu_gate = InferenceGate(self.resolve_recognize_concurrency(self.selection.recognizer))
+        self.inference_gate = InferenceGate(self.resolve_recognize_concurrency(self.selection.recognizer))
 
     def set_client_config(
         self, *, min_image_dim: int | None = None, min_font_size: int | None = None,

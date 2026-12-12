@@ -210,7 +210,16 @@ for r in regions:
 3. 방향 복원(2.3/0.7 규칙): 세로/가로 판단(aspect + 검출기 힌트). **일본어 세로글자는 세로 유지**(manga-ocr이 세로 native). warp가 텍스트 자연방향 대비 누웠으면 `cv2.rotate`/transpose로 "사람이 읽는 방향"으로.
 4. `PIL.Image.fromarray`. 엣지: 영(0)면적 quad 스킵, 초소형 crop은 최소크기 패딩, grayscale→RGB.
 
-**동시성:** 전역 `asyncio.Lock`("gpu_lock")으로 detect+recognize 보호(CTD ONNX + manga-ocr torch가 GPU 경합). **번역(ollama)은 락 밖**에서 실행 → 한 이미지의 번역이 다음 이미지의 검출·인식과 겹침. `translate_sem`(env `SCANLATION_TRANSLATE_CONCURRENCY`가 초기값 seed, floor 1 기본; `/admin` 동작 탭이 런타임 권위)으로 동시 번역 이미지 수 제한. 핸들러는 `async def`, CPU/GPU 작업은 `run_in_threadpool`(이벤트 루프 비차단). `uvicorn --workers 1`(VRAM 모델 1벌). **번역은 이미지 단위 전체 배치** — 한 이미지의 말풍선 전부를 한 LLM 호출로(백엔드 네이티브 구조화 출력: 인덱스 키 JSON 스키마 `t0..t{n-1}`로 개수 강제; 실패 시 말풍선 단위 순차 폴백). 말풍선 상호 문맥으로 번역 일관성↑, 호스트 ollama `OLLAMA_NUM_PARALLEL`이 이미지 간 생성을 병렬화. 로컬 엔진(detector·recognizer)은 첫 사용 시 VRAM에 로드돼 상주하며, 유휴 시간(`/admin` 동작 탭 "모델 유휴 언로드 (분)", env `SCANLATION_MODEL_IDLE_UNLOAD_MINUTES` 기본 5분, `0`=상주) 초과 시 lifespan의 백그라운드 sweep가 `gpu_lock` 아래에서 `unload_one`으로 내려 작업 사이 VRAM을 반납(ollama `OLLAMA_KEEP_ALIVE`의 로컬 대응). (이전: v1은 말풍선 순차 루프 + 번역까지 락 안.)
+**동시성:** 요청 하나는 검출 → 인식 → 번역 세 단계를 차례로 지나고, 동시에 지나는 이미지 수는 단계마다 따로 묶는다. 핸들러는 `async def`이고, 단계마다 동기 작업을 `run_in_threadpool`로 돌려 이벤트 루프를 막지 않는다([orchestrator.py](packages/scanlation-server/app/orchestrator.py)).
+
+- **검출** — 워커 1개짜리 프로세스 풀(`detect_pool`)에서 돈다. 페이지당 한 번이라 나눌 것이 없고, 풀이 그 자체로 검출을 직렬화한다. 아래의 게이트는 잡지 않는다.
+- **인식** — `InferenceGate`([state.py](packages/scanlation-server/app/state.py))의 읽기 권한 안에서 돈다. 인식기는 W개 워커 프로세스(각 B=1)로 된 풀에서 돌고, 한 페이지의 크롭이 워커들에 나뉜다. 게이트 폭이 W와 같아서 W장의 이미지가 서로의 크롭으로 풀을 채운다. W는 env `SCANLATION_RECOGNIZE_CONCURRENCY`(기본 1)를 기본값으로 하고 `/admin`에서 플러그인마다 정한다.
+- **번역** — 게이트 밖에서 돈다. 그래서 한 이미지의 번역이 다음 이미지의 검출·인식과 겹친다. 동시에 번역하는 이미지 수는 `translate_sem`이 묶는다(env `SCANLATION_TRANSLATE_CONCURRENCY`가 초기값, 기본·최소 1, `/admin` 동작 탭에서 재시작 없이 바꾼다). 실제 병렬도는 이 값과 번역 백엔드의 동시 슬롯 수(llama-server `--parallel`, ollama `OLLAMA_NUM_PARALLEL`) 중 낮은 쪽이다.
+  **번역은 이미지 단위 전체 배치다.** 한 이미지의 말풍선 전부를 LLM 한 번 호출로 보낸다(백엔드 네이티브 구조화 출력: 인덱스 키 JSON 스키마 `t0..t{n-1}`로 개수 강제). 실패하면 말풍선 하나씩 다시 번역한다. 말풍선끼리 서로 문맥이 돼 번역이 일관된다.
+
+게이트의 **쓰기 권한**은 엔진 수명을 바꾸는 일 — 장치·워커 수 변경, 유휴 언로드 — 이 잡는다. 진행 중인 인식이 모두 빠진 뒤에야 들어가므로 인식 도중에 모델이 내려가지 않는다. 같은 이미지·같은 설정의 요청이 동시에 오면 in-flight 맵이 하나로 합쳐 첫 계산의 결과를 나눠 준다. 게이트·워커 풀·in-flight 맵이 한 프로세스에 있어야 하므로 `uvicorn --workers 1`이다.
+
+**유휴 언로드:** 로컬 엔진(검출·인식)은 워커 프로세스 안에만 로드되고 서버 프로세스에는 올라오지 않는다. lifespan의 백그라운드 sweep(30초 간격)이 `/admin` 동작 탭 「모델 유휴 언로드 (분)」(env `SCANLATION_MODEL_IDLE_UNLOAD_MINUTES`, 기본 5분, `0`=상주)보다 오래 쓰이지 않은 풀을 게이트 쓰기 권한 아래에서 내린다(ollama `OLLAMA_KEEP_ALIVE`의 로컬 대응). 워커 프로세스가 끝나야 VRAM과 함께 GPU 컨텍스트가 풀려 카드가 D3cold(~0W)까지 내려갈 수 있다. 엔진을 서버 프로세스에 올리지 않는 이유가 이것이다([engine_pool.py](packages/scanlation-server/app/engine_pool.py)).
 
 ### 3.6 캐시 + 수동 TM (`cache.py`)
 단일 sqlite(`data/scanlation.sqlite`, WAL + 스레드락):

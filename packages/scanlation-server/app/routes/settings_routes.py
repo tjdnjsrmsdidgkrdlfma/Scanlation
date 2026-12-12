@@ -56,7 +56,7 @@ def set_languages(req: SetLanguagesRequest) -> dict:
 def _apply_engine_device(engine: str, dev: str | None) -> None:
     """Persist the device + drop the engine's cached instance so its next request
     reloads on it. Each pool's invalidate drains its own in-flight run first, so a
-    DETECT — which runs OFF the gpu_gate, and so isn't excluded by the writer around
+    DETECT — which runs OFF the inference_gate, and so isn't excluded by the writer around
     this — can't have its engine torn out mid-forward. Runs in a threadpool (that
     drain can wait on a detect, ~270ms, and must not block the event loop)."""
     state.set_engine_device(engine, dev)
@@ -78,7 +78,7 @@ async def set_engine_device(req: SetEngineDeviceRequest) -> dict:
         raise HTTPException(status_code=400, detail="device must be cpu, cuda, or cuda:<n>")
     require_known_engine(req.engine)
     if (dev or None) != state.resolve_device_for(req.engine):
-        async with state.gpu_gate.writer():  # exclusive vs in-flight recognize while we swap
+        async with state.inference_gate.writer():  # exclusive vs in-flight recognize while we swap
             await run_in_threadpool(_apply_engine_device, req.engine, dev or None)
     return {"status": "success", "device": state.resolve_device_for(req.engine) or ""}
 
@@ -86,7 +86,7 @@ async def set_engine_device(req: SetEngineDeviceRequest) -> dict:
 @router.post("/set_recognize_concurrency/")
 async def set_recognize_concurrency(req: SetRecognizeConcurrencyRequest) -> dict:
     """Per-engine recognize worker-pool size (null resets to the global default).
-    On a real change, invalidate the pool under the GPU lock so the next run rebuilds
+    On a real change, invalidate the pool under the gate writer so the next run rebuilds
     at the new size and no run is torn down mid-flight. The gate width mirrors the
     pool, so for the ACTIVE recognizer swap in a resized gate afterwards (outside
     the writer block — the block holds the OLD gate and releases into it safely;
@@ -95,9 +95,9 @@ async def set_recognize_concurrency(req: SetRecognizeConcurrencyRequest) -> dict
     require_known_engine(req.engine)
     new = None if req.concurrency is None else max(1, int(req.concurrency))
     if new != state.selection.recognize_concurrency.get(req.engine):
-        async with state.gpu_gate.writer():  # exclusive vs all in-flight inference while we tear the pool down
+        async with state.inference_gate.writer():  # exclusive vs all in-flight inference while we tear the pool down
             state.set_recognize_concurrency(req.engine, new)
             recognize_pool.invalidate(req.engine)
         if req.engine == state.selection.recognizer:
-            state.rebuild_gpu_gate()
+            state.rebuild_inference_gate()
     return {"status": "success", "concurrency": state.resolve_recognize_concurrency(req.engine)}

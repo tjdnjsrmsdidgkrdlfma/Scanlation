@@ -1,6 +1,6 @@
 """Pipeline orchestration behind /run_pipeline/ and /run_lookup/.
 
-Selection -> plan, cache identity, GPU-lock sequencing, and in-flight dedup live
+Selection -> plan, cache identity, inference-gate sequencing, and in-flight dedup live
 here, HTTP-free: the route validates the request and maps errors to status
 codes; this module just runs the work. A ``RunPlan`` bundles the resolved engine
 selection + merged options + the cache-identity hash so the route and the
@@ -114,7 +114,7 @@ def _recognize_sync(img, regions, plan: RunPlan):
 
 def _translate_sync(recognized, translator, plan: RunPlan):
     """Run the LLM half: batch-translate the recognized pairs -> wire result.
-    Runs in the threadpool OUTSIDE the GPU lock (ollama is a separate process),
+    Runs in the threadpool OFF the inference gate (the translator is a separate process),
     so one image's translation overlaps the next image's detect+recognize."""
     return translate_regions(
         recognized, translator=translator, src=plan.src, dst=plan.dst, opt_translate=plan.opt_translate
@@ -207,7 +207,7 @@ async def run_page(plan: RunPlan, md5: str, contents: str, *, skip_translate: bo
         # RECOGNIZE under the gate (reader; up to K images' crops share the pool =
         # cross-image overlap). Translate runs off the gate (ollama is a separate
         # process), bounded so concurrent images don't overrun its parallel slots.
-        async with state.gpu_gate.reader():
+        async with state.inference_gate.reader():
             t_lock = time.perf_counter()
             recognized, rec_sub = await run_in_threadpool(_recognize_sync, img, regions, plan)
         t_rec = time.perf_counter()

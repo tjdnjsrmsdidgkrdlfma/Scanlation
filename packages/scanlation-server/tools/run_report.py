@@ -11,7 +11,7 @@ aggregate puts detect+recognize next to translate — i.e. whether the run is
 translate-bound.
 
 Runs SERIAL by default so the per-stage timings are clean (concurrent images contend
-on the GPU lock + translate semaphore, which pollutes lockwait/semwait). Pass
+on the inference gate + translate semaphore, which pollutes lockwait/semwait). Pass
 --parallel to instead fire every image at once, reproducing how the extension hits a
 page that loads many images (concurrent-load behaviour); the report notes the mode.
 

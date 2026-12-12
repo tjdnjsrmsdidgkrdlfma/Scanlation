@@ -50,7 +50,7 @@ def test_set_engine_device_validates():
 def test_set_recognize_concurrency_validates():
     """Per-engine recognize worker-pool size: set it, reset it (null -> global
     default), reject an unknown engine. A real change invalidates the pool under the
-    GPU lock (no-op here — dummy is never pooled)."""
+    gate writer (no-op here — dummy is never pooled)."""
     from app.state import state
 
     c = client()
@@ -80,14 +80,14 @@ def test_set_recognize_concurrency_resizes_gate():
     saved = state.selection.recognizer
     try:
         assert c.post("/set_engines/", json={"recognizer": "dummy"}).status_code == 200
-        old_gate = state.gpu_gate
+        old_gate = state.inference_gate
         assert c.post("/set_recognize_concurrency/", json={"engine": "dummy", "concurrency": 3}).status_code == 200
-        assert state.gpu_gate is not old_gate                   # active engine -> gate swapped...
-        assert state.gpu_gate._k == 3                           # ...at the pool's width
+        assert state.inference_gate is not old_gate                   # active engine -> gate swapped...
+        assert state.inference_gate._k == 3                           # ...at the pool's width
     finally:
         state.set_recognize_concurrency("dummy", None)
         state.set_engines(None, saved, None)
-        state.rebuild_gpu_gate()
+        state.rebuild_inference_gate()
 
 
 TESTS = [

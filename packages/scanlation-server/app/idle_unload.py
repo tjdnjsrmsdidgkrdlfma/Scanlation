@@ -40,8 +40,8 @@ _SWEEP_INTERVAL_SECONDS = 30
 async def sweep_once(now: float) -> list[tuple[str, str]]:
     """One pass: unload every local engine idle past the configured window as of
     ``now`` (a monotonic clock). No-op when the window is 0 (disabled) or nothing is
-    idle. Re-checks idleness under the GPU lock so a request that arrived while we
-    waited for the lock isn't unloaded out from under itself (get() bumps last-used
+    idle. Re-checks idleness under the gate writer so a request that arrived while we
+    waited for the writer isn't unloaded out from under itself (get() bumps last-used
     to a monotonic >= now, so such a key drops out of the second idle_candidates).
     Returns the keys unloaded, for logging/tests."""
     minutes = state.selection.model_idle_unload_minutes
@@ -53,7 +53,7 @@ async def sweep_once(now: float) -> list[tuple[str, str]]:
         return []
     # writer() excludes in-flight RECOGNIZE; each pool's own drain excludes an in-flight
     # run of ITS role (detect runs off the gate, so nothing else could).
-    async with state.gpu_gate.writer():
+    async with state.inference_gate.writer():
         return await run_in_threadpool(_unload_idle_locked, ttl, now, minutes)
 
 

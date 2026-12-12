@@ -110,7 +110,7 @@ class Registry:
     def unload_one(self, role: str, name: str) -> None:
         """Unload + forget a single cached instance so its next get() reloads it
         (e.g. after its per-engine device override changed). No-op if not loaded.
-        Call under the GPU lock so no inference is mid-flight on it."""
+        Call under the inference gate writer so no inference is mid-flight on it."""
         with self._lock:  # symmetric with get(): no concurrent re-create mid-unload
             self._last_used.pop((role, name), None)
             inst = self._instances.pop((role, name), None)
@@ -124,7 +124,7 @@ class Registry:
         """Loaded LOCAL engines (detector/recognizer — the in-process torch/VRAM
         roles) not used for more than ``ttl_seconds`` as of ``now`` (a monotonic
         clock). The idle-unload sweep reads this lock-free to pick candidates, then
-        re-checks each under the GPU lock before unloading (a request may have just
+        re-checks each under the gate writer before unloading (a request may have just
         bumped it). Translators are excluded — they hold no VRAM here."""
         return [
             key for key in list(self._instances)

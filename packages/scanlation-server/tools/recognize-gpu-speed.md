@@ -134,7 +134,7 @@ flash 없는 sdpa(math 폴백)는 이 둘을 O(n²)로 문다. **AOTriton이 그
 
 ### detect 스테이지 분리 — 구현됨 (detect를 게이트 밖으로)
 
-파이프라인은 이제 **decode → detect(게이트 밖, CPU) → recognize(게이트 안, GPU) → translate(게이트 밖)** 3-스테이지다([orchestrator.py](../app/orchestrator.py) `_detect_sync`/`_recognize_sync`, [pipeline.py](../app/pipeline.py) `detect_regions`/`recognize_regions`). 전엔 detect+recognize가 한 `gpu_gate` reader 슬롯을 공유해, detect(CPU, ~270ms)가 recognize용 슬롯을 점유했다 — 이제 **K개 게이트 슬롯은 recognize에만** 쓰이고, detect는 자체 1-worker 풀로 직렬화된 채 게이트 밖에서 앞서 돈다.
+파이프라인은 이제 **decode → detect(게이트 밖, CPU) → recognize(게이트 안, GPU) → translate(게이트 밖)** 3-스테이지다([orchestrator.py](../app/orchestrator.py) `_detect_sync`/`_recognize_sync`, [pipeline.py](../app/pipeline.py) `detect_regions`/`recognize_regions`). 전엔 detect+recognize가 한 `inference_gate` reader 슬롯을 공유해, detect(CPU, ~270ms)가 recognize용 슬롯을 점유했다 — 이제 **K개 게이트 슬롯은 recognize에만** 쓰이고, detect는 자체 1-worker 풀로 직렬화된 채 게이트 밖에서 앞서 돈다.
 
 **크로스이미지 crop 큐는 새로 안 만들었다** — 공유 `ProcessPoolExecutor`([engine_pool.py](../app/engine_pool.py))가 이미 그것이다: 동시 요청들의 crop이 한 작업 큐에 모여 W개 워커가 FIFO로 뽑는다. 남았던 결합은 detect가 recognize 슬롯을 먹는 것뿐이었고, 그걸 뗀 게 이 변경이다.
 
