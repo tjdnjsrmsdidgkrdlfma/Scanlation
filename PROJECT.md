@@ -27,6 +27,11 @@
 
 ## 배포 서버
 
-- 리눅스 배포 서버(translate=MI50 / recognize=9060 XT)의 접속 정보는 `~/.ssh/hosts.txt`의 `[scanlation-deploy]` 블록에 있다. 접속 방법은 [CLAUDE.md](CLAUDE.md) 「서버 접속」.
+- 리눅스 배포 서버(translate=MI50 / recognize=9060 XT)의 접속 정보는 `~/.ssh/hosts.txt`의 `[scanlation-deploy]` 블록에 있다. 비밀번호 인증이라 OpenSSH `ssh`로는 비대화형 실행이 안 된다. Windows에서는 PuTTY의 `plink`로 붙고 파일은 `pscp.exe`·`psftp.exe`로 옮긴다. 원격 명령은 base64로 실어 보낸다 — PowerShell → plink → bash를 지나면 안쪽 따옴표가 벗겨져 `(`·`|`가 맨몸으로 bash에 닿아 syntax error가 나고, 한글은 콘솔 코드페이지로 인코딩돼 서버에서 깨지는데, base64가 둘 다 없앤다.
+  ```powershell
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
+  & 'C:\Program Files\PuTTY\plink.exe' -batch -P <포트> -pwfile "$env:USERPROFILE\.ssh\<이름>.pw" <user>@<host> "echo $b64 | base64 -d | bash"
+  ```
+- **서버 파일을 고칠 때 백업 사본(`.bak` 등)을 남기지 않는다.** 되돌릴 대비는 적용 후 검증(`md5sum`·내용·실제 동작 확인)으로 갈음하고, 작업 중 만든 사본은 검증이 끝나는 대로 지운다.
 - **GPU를 오래 돌리는 작업에는 온도 가드를 넣는다.** MI50는 온도 스로틀이 없어 완충이 없다 — junction(`temp2_input`, hwmon은 PCI `1002:66A1`로 판별)을 폴링해 95°C에 닿으면 작업을 중단한다.
 - 서버에서 무거운 측정을 할 때는 **프로덕션 유닛을 쓴다**(자원 경쟁·변인 오염 없음). 별도 인스턴스를 같은 카드에 얹으면 VRAM이 모자라 시스템 메모리로 밀려나고 PCIe 대역폭에 묶여 측정이 무의미해진다. 끝나면 원복은 `trap`으로 보장한다.

@@ -78,28 +78,6 @@
 - 커밋 지시나 계획 승인 후 구현이 끝나면 **테스트 green 확인 → 커밋 → push → 결과(`old..new` 해시) 보고**까지 한 흐름으로 간다. "푸시할까요?"를 매번 따로 묻지 않는다.
 - 게시본이 있는 프로젝트라면 게시 갱신까지가 한 벌이다.
 
-## 서버 접속
-
-리눅스 서버를 쓰는 프로젝트라면. 접속 정보는 **저장소 밖** `~/.ssh/hosts.txt`에 블록으로 둔다. 이 파일은 프로젝트 중립이라 여러 프로젝트의 호스트를 같은 형식으로 함께 둔다. PC마다 따로 두는 로컬 파일이라 새 PC에서는 직접 만든다.
-
-비밀번호 인증이면 OpenSSH `ssh`로는 비대화형 실행이 안 된다. Windows에서는 **plink**를 쓰고, 파일 전송은 `pscp.exe`/`psftp.exe`.
-
-```powershell
-& 'C:\Program Files\PuTTY\plink.exe' -batch -P <포트> `
-  -pwfile "$env:USERPROFILE\.ssh\<이름>.pw" <user>@<host> '원격 명령'
-```
-
-**원격 명령은 base64로 실어 보낸다.** PowerShell → plink → bash를 지나며 **안쪽 따옴표가 벗겨지고**(`(`·`|`가 맨몸으로 bash에 도착해 syntax error), **한글은 콘솔 코드페이지로 인코딩돼 서버에서 깨진다.** 둘 다 base64가 없앤다:
-
-```powershell
-$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cmd))
-& '...\plink.exe' -batch -P <포트> -pwfile "..." <user>@<host> "echo $b64 | base64 -d | bash"
-```
-
-스크립트가 길면 `... | base64 -d > /tmp/x.py && python3 /tmp/x.py`로 파일로 떨궈 실행한다. git 커밋 메시지도 같은 이유로 `-m` 대신 `-F <파일>`로 넘긴다.
-
-**서버 파일을 고칠 때 백업 사본(`.bak` 등)을 남기지 않는다.** 되돌릴 대비는 백업이 아니라 적용 후 검증(`md5sum`·내용·실제 동작 확인)으로 갈음하고, 작업 중 만든 사본은 검증이 끝나는 대로 지운다.
-
 ## 서브에이전트 모델
 
 에이전트를 띄울 때마다 **모델을 일의 성격으로 골라 `model`에 준다.**
