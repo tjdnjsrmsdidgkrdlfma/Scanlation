@@ -110,6 +110,14 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 - **manga-ocr의 약점은 많은 글씨 65%** — 숫자·영문·기호 계열이고, 어려운 크롭에서 가끔 환각한다. 거꾸로 순수 VLM(qwen3vl 등)은 기호는 잘 읽고 **일본어 본문이 약하다**(qwen 평범 57%).
 - **dots_ocr는 탈락**(말풍선X 6% = 17개 중 1개), mit_48px_ctc는 전 분류에서 mit_48px에 뒤졌다.
 
+**채점에서 빠진 엔진을 다시 돌릴 때의 함정.** 가중치와 전용 환경은 정리돼 있어 다시 받아야 한다.
+
+- **qwen3-vl(ollama)** — 태그는 `qwen3-vl:4b-instruct`여야 한다. 기본 태그는 thinking 모델이라 `think:false`가 듣지 않고(ollama#12837) `/no_think`도 무시돼 크롭당 25~30초에 빈 출력이 섞인다. instruct는 ~0.6초/크롭이다.
+- **PaddleOCR-VL 원본** — transformers 5.x 네이티브 로드(`AutoModelForImageTextToText`)만 된다. `trust_remote_code` 경로는 rope `KeyError:'default'`로 깨진다. ~2초/크롭. 파인튜닝판(PaddleOCR-VL-For-Manga)은 읽을 수 있는 processor를 싣지 않아 processor를 `PaddlePaddle/PaddleOCR-VL`에서 받는다.
+- **dots.ocr** — transformers **4.51.0**이 정확히 필요하고, 모델 경로에 마침표가 있으면(`dots.ocr`) `transformers_modules`가 깨져 마침표 없는 경로(`snapshot_download`)로 받아야 한다. `repetition_penalty=1.1`, ~1583ms/크롭. LaTeX를 지어내고 손글씨에서 반복 루프에 빠진다.
+- **mit_48px 계열**(zyddnys/manga-image-translator, GPL) — **줄 단위** OCR이라 줄 분리기가 줄 하나씩 먹여야 한다. 채점에 쓴 잉크 투영 분리기는 거칠었고, 말풍선X·손글씨에서 무너진 것은 모델이 아니라 이 분리기 탓일 수 있다(검출기 quad로 줄을 따 보는 대안은 채점을 다시 돌리지 못했다). 속도는 ctc 36ms/크롭, attention 1206ms/크롭. gnurt2041/MangaOCR은 학습 저장소라 공개 가중치가 없다.
+- **MangaLMM**(hal-utokyo, Qwen2.5-VL-7B 기반) — 크롭이 아니라 **페이지 전체**에서 검출과 인식을 한 번에 하는 모델이라 크롭 OCR 표에 들어가지 않는다. 크롭을 먹이면 곧바로 EOS를 낸다. 4비트(nf4, 5.9GB)로 올려야 한다(bf16 ~16GB는 오프로드로 스래싱). 프롬프트는 `Please perform OCR on this image and output the recognized Japanese text along with its position (grounding).` 그대로, `min_pixels=3136`·`max_pixels=2116800`, 출력은 `{bbox_2d, text_content}` JSON 목록이고 ~17초/페이지다. 검출→크롭→OCR을 한 모델로 바꿀 후보지만 아직 채점하지 않았다.
+
 ## 속도 변천사 — 같은 42 크롭 기준
 
 | # | 단계 | crops/sec | 직전 | 누적 | 출처 |

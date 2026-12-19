@@ -307,6 +307,13 @@ python tools/translate_folder.py /path/to/chapter   # 이미 저장된 페이지
 - **gfx1200(RDNA4) ROCm**이 최대 리스크 — 사전빌드 휠 부재 가능. 완화: `comic-text-and-bubble-detector`는 CUDA/ROCm torch가
   있으면 **GPU**(없으면 CPU fallback), manga-ocr는 **CPU**(충분히 빠름), ollama/ROCm 말썽이면
   **`llama.cpp` + Vulkan**.
+- **transformers는 5.13 미만으로 묶는다.** 5.13이 slow 토크나이저 폴백을 없애는데 manga-ocr-base의 토크나이저는
+  `tokenizer.json`이 없는 slow 전용(`BertJapaneseTokenizer`)이라 `load()`가 `need sentencepiece`로 죽는다. 이 메시지는 헛다리다 —
+  `sentencepiece` 설치도 `use_fast=False`도 5.13에서는 소용없다. `/plugins`는 모든 플러그인이 한 transformers를 공유하므로
+  플러그인 하나만 `--upgrade`로 재설치해도 5.13이 딸려 와 재발한다. 그래서 상한(`<5.13`)은 manga-ocr·검출기·PaddleOCR-VL-For-Manga
+  세 패키지에 모두 걸려 있다. 이미 5.13이 깔린 서버는 `/plugins/transformers`만 지우고
+  `pip install --target=/plugins "transformers<5.13"` 후 재시작한다(`/data`의 가중치는 건드리지 않는다). 같은 증상이 보이면
+  에러 문구보다 로컬과 서버의 실제 버전 차이부터 본다.
 - **CPU 속도**: manga-ocr이 영역마다 트랜스포머 1패스 → CPU에선 느리고 GPU에선 빠름.
   같은 페이지 재방문은 즉시(md5 캐시).
 - **라틴/영숫자 라벨**(예: `正1L=1000ml`)은 manga-ocr(일본어 모델)이 오인식. 향후:
@@ -394,8 +401,11 @@ curl -s http://127.0.0.1:4010/ | head -c 120 # handshake = 엔진 목록 비어�
    첫 설치는 느림(git clone + transformers/torch + RT-DETR 스냅샷 ~172MB 다운로드) — 인터넷 필요.
 2. **모델·언어·프롬프트** — 같은 `/admin`에서 선택(→ `data/state.json` 영속). translator=`Ollama`면 옵션 탭에서
    호스트 ollama의 pull된 모델을 드롭다운 선택. 컨테이너는 `host.docker.internal`로 호스트 ollama(`:11434`)에 접속.
-3. **HTTPS** — 호스트 nginx에 [deploy/nginx.conf.example](deploy/nginx.conf.example)을 반영(도메인·인증서 경로만 수정)
-   → 도메인으로 `/admin`·확장 접속. 컨테이너 nginx·인증서 중복 없음.
+3. **HTTPS와 도메인** — 호스트 nginx에 [deploy/nginx.conf.example](deploy/nginx.conf.example)을 반영(도메인·인증서 경로만 수정)
+   → 도메인으로 `/admin`·확장 접속. 컨테이너 nginx·인증서 중복 없음. nginx는 Host 헤더를 `server_name`으로 가르므로, 새 도메인의
+   `server_name`을 더하지 않고 DNS만 돌리면 요청이 호스트의 `default_server`로 떨어진다.
+   **Cloudflare를 거치면 100초에서 524로 끊긴다**(무료·Pro 플랜). 첫 엔진 로드나 느린 CPU 인식에 LLM 번역이 겹치면 넘을 수 있고,
+   무거운 `/admin` 엔진 설치는 도메인이 아니라 SSH 터널로 `127.0.0.1:4010`에 붙어서 한다. 같은 페이지를 다시 요청하면 md5 캐시로 즉시 나온다.
 
 > **⚠️ 호스트 ollama 접근:** ollama가 호스트 `127.0.0.1:11434`(loopback)에 떠 있으면 기본 compose의
 > `host.docker.internal`로는 **컨테이너가 못 붙는다**(컨테이너의 127.0.0.1은 자기 자신). 단일 호스트라면

@@ -289,6 +289,14 @@ ollama처럼 /admin에서 여러 모델을 오가고 싶어지면 [llama-swap](h
 - [ ] 확장이 요청에 탭 제목(`document.title`)을 실어 보내고, 서버가 그것을 번역 옵션 `context`로 넘긴다.
 - [ ] 캐시 키를 정한다. 캐시 키의 `opt_hash`가 번역 옵션 전체를 해시하므로, 제목을 그대로 넣으면 같은 이미지라도 탭 제목이 다를 때마다 캐시를 못 찾는다(`/run_lookup/` 포함). 문맥을 캐시 키에서 뺄지부터 정한다.
 
+## 팝업에서 번역 모델 고르기 (보류)
+
+번역 결과를 좌우하는 것은 플러그인(Ollama·llama.cpp)보다 번역 모델이다 — 플러그인은 배관이고 모델이 결과다. 그런데 확장 팝업은 플러그인만 고르게 하고 모델은 `/admin`의 플러그인 옵션 탭(translator `model` 드롭다운, `/get_translator_models/` + `/set_options/`, `state.json`에 영속)에서만 고른다.
+
+모델 목록은 **고른 플러그인의 백엔드에서만** 받을 수 있다(`/get_translator_models/`가 ollama의 `/api/tags` 등을 부른다). 그래서 팝업에서 플러그인을 모델로 바꾸는 것이 아니라, 플러그인 드롭다운 바로 아래에 그것에 딸린 모델 드롭다운을 더하는 것이 맞다.
+
+- [ ] 팝업에서 translator를 고르면 `/get_translator_models/?engine=<선택>`으로 모델 목록을 받아 드롭다운을 그리고, `/set_options/ {engine, options:{model}}`로 저장한다. 모델은 서버 상태라 모든 클라이언트에 적용된다. 급하지 않아 미뤄 둔 일이다.
+
 ## 참고 — translate/MI50 남은 배포
 
 [translate-gpu-mi50.md](packages/scanlation-server/tools/translate-gpu-mi50.md)의 "남은 일"/"복구 런북" 참조:

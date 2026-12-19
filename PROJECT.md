@@ -10,7 +10,8 @@
 
 ## 수정할 때
 
-- 요청한 변경만 담백하게 한다. 부수적 서술을 반사적으로 덧붙이지 않는다.
+- 요청한 변경만 담백하게 한다. 부수적 서술을 반사적으로 덧붙이지 않는다. 선택지를 낼 때는 가장 작은 쪽을 권하고, 그것이 더 단순하다고 밝힌다.
+- **쓰이지 않는 것은 지운다.** 고아 함수·쓰기만 하는 DB 테이블·남은 산출물을 「해롭지 않으니 둔다」고 두지 않는다. 저장소 밖에 있는 상태(운영 서버의 sqlite 등)도 코드와 함께 실제로 정리한다. 지우기 전에 자리가 예약된 것인지 본다(예: [TODO.md](TODO.md)의 번역 `context` 칸은 의도적으로 비워 둔 후크다).
 - **특정 환경 관측치를 일반 사실처럼 박지 않는다**(예: 한 셋업의 「14GB」 VRAM 값). 그 디테일이 정말 load-bearing일 때만 남긴다.
 
 ## 코드 규칙
@@ -18,6 +19,8 @@
 - **하드코딩 금지 → `/admin` 노출.** 동작을 좌우하는 매직 값(임계값·크기·개수 등)을 코드에 리터럴로 박지 않는다. 새 조절값은 (1) env 기본값 + `state.json` 영속 서버 설정, (2) `/admin` UI 필드로 노출(i18n 포함), (3) 확장 동작에 영향 주는 값이면 handshake(`GET /`) 응답에 실어 popup→storage→content로 전달. 기존 하드코딩을 건드리게 되면 이 규칙대로 빼내는 걸 우선한다.
 - **역할 어휘.** 역할은 `detector`/`recognizer`/`translator`, 결과 아이템 키는 `{bounds, source, destination}`, 내부 옵션은 `opt_detect`/`opt_recognize`/`opt_translate`. 역할 라벨로 **BOX/OCR/TSL은 코드·로그·주석·문서·와이어 어디에도 쓰지 않는다.** (예외: 제품명 manga-ocr/PaddleOCR의 일반 "OCR", 기하학적 "bounding box"는 그대로.)
 - **plugin vs engine.** `plugin` = 설치 단위(pip 패키지·plugins 볼륨·설치 액션·catalog·admin 플러그인 탭), `engine` = 런타임(registry·엔진 선택·파이프라인 실행·engine_meta·cache). 새 코드·주석·이름은 이 구분을 따른다. 의도적 예외(리네임 금지): env `SCANLATION_ENGINE_REPO`/`_REF`와 `engine_repo()`/`engine_ref()`는 설치 소스 설정이라 유지, admin의 "model"은 LLM 모델 태그라 유지.
+- **플러그인 이름은 모델·제품의 정식 명칭이다.** 짧은 줄임말(`rtdetr`, `mangaocr`, `llamacpp`)을 쓰지 않는다. 엔진 키 = entry point 이름 = catalog 키 = 클래스 `name`은 세 곳이 일치하고 정식 명칭을 식별자로 옮긴 것이다(`manga-ocr`, `PaddleOCR-VL-For-Manga`, `llama.cpp`). `display_name`은 저자가 붙인 사람용 이름 그대로다 — 저자가 공백·대문자로 브랜딩했으면 그 모양(`Manga OCR`), repo slug로만 부르면 slug(`comic-text-and-bubble-detector`). 이름을 바꾸면 config 기본값, `SCANLATION_<KEY>_MODEL` env, 문서, `app.js` i18n `opt.<key>.*`, 운영 `/plugins` 볼륨의 옛 패키지를 함께 정리한다. 바꾸지 않는 외부 문자열: 아키텍처명 `RT-DETRv2`, HF repo 경로, PyPI 의존성 `manga-ocr`.
+- **화면에 보이는 낱말.** 사용자에게는 「플러그인」만 보이고(탭·i18n 값·안내문) 「엔진」은 코드 식별자·i18n 키·주석에만 둔다. 「모델」은 번역기 LLM 선택(ollama 모델 태그, llama.cpp 모델 id)에만 쓴다. `app/web/`에서 `엔진`을 grep하면 나오는 것은 식별자나 주석이어야 한다.
 - **내부 패키지 버전 bump 금지.** 모노레포의 내부 패키지(`scanlation-sdk`·엔진 플러그인)는 항상 같은 `@main` 커밋에서 함께 설치되고(`pip --upgrade`가 재fetch) 버전 문자열이 의존 해석에 관여하지 않는다. 새 SDK API를 추가·사용해도 `version`이나 의존 하한(`scanlation-sdk>=…`)을 올리지 않는다 — `/admin` 재설치는 버전과 무관하게 새 코드를 집는다.
 
 ## 커밋
