@@ -9,6 +9,7 @@ from app.pipeline import (
     detect_regions,
     recognize_regions,
     run_pipeline,
+    translate_regions,
 )
 from scanlation_sdk.contracts import Region
 from tests.fake_engines import DummyDetector, DummyRecognizer, DummyTranslator
@@ -137,6 +138,19 @@ def test_no_batch_method_falls_back_to_per_text():
         src="ja", dst="ko", opt_detect={}, opt_recognize={}, opt_translate={},
     )
     assert result[0]["destination"] == "[ja->ko] REGION-0"  # dummy per-text echo
+
+
+def test_translator_gets_one_line_per_text_and_source_keeps_its_breaks():
+    # Both translator paths see the joined text; the wire source stays as recognized.
+    region = Region.from_bbox(10, 10, 40, 30)
+    for translator, tag in ((_BatchRecorder(), "batch->ko"), (DummyTranslator(), "ja->ko")):
+        result = translate_regions(
+            [("歩いて\nいる", region), ("a \n\n b", region), ("一行", region)],
+            translator=translator, src="ja", dst="ko", opt_translate={},
+        )
+        assert [item["destination"] for item in result] == [
+            f"[{tag}] 歩いて いる", f"[{tag}] a b", f"[{tag}] 一行"]
+        assert [item["source"] for item in result] == ["歩いて\nいる", "a \n\n b", "一行"]
 
 
 class _FakePool:
@@ -276,6 +290,7 @@ TESTS = [
     test_dummy_pipeline_golden,
     test_batch_path_used_when_available_and_order_preserved,
     test_no_batch_method_falls_back_to_per_text,
+    test_translator_gets_one_line_per_text_and_source_keeps_its_breaks,
     test_recognize_pool_path_used_and_order_preserved,
     test_no_pool_uses_per_crop_loop,
     test_recognize_pool_broken_propagates,

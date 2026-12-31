@@ -8,6 +8,7 @@ dummy engines.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, TypedDict
 
@@ -18,6 +19,10 @@ from scanlation_sdk.contracts import BatchTranslator, Detector, Recognizer, Regi
 from .geometry import deskew_crop
 
 logger = logging.getLogger("scanlation.pipeline")
+
+# A recognizer breaks its text where the balloon does. A space, not nothing: joined
+# bare, the words on either side of the break can read as one.
+_LINE_BREAK = re.compile(r"\s*\n\s*")
 
 
 class ResultItem(TypedDict):
@@ -210,11 +215,14 @@ def translate_regions(
     opt_translate: dict[str, Any],
 ) -> list[ResultItem]:
     """Translate recognized (text, region) pairs -> the wire result list. This is
-    the LLM half of the pipeline — the orchestrator runs it OFF the inference gate."""
+    the LLM half of the pipeline — the orchestrator runs it OFF the inference gate.
+
+    The translator gets each text on one line: a sentence split by the balloon's
+    width comes back split the same way. ``source`` keeps the breaks as read."""
     if not recognized:
         logger.info("translate: 0 texts (nothing recognized)")
         return []
-    texts = [text for text, _ in recognized]
+    texts = [_LINE_BREAK.sub(" ", text) for text, _ in recognized]
     t0 = time.perf_counter()
     translations = _translate_all(texts, src, dst, translator, opt_translate)
     logger.info(
