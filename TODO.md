@@ -284,7 +284,9 @@ ollama처럼 /admin에서 여러 모델을 오가고 싶어지면 [llama-swap](h
 
 잰 결과는 [translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「실제로 번역한 쪽에서는」과 「무엇이 틀리나」에 있다. 이름표는 만들지 않는다 — 번역하는 것이 대부분 게임 만화라 작품마다 표가 있어야 한다. 한국어 프롬프트는 이름표 없이는 이득이 뚜렷하지 않고, 그것이 줄이는 존댓말 오류도 실제로는 1%쯤이라 넣지 않았다.
 
-- [ ] 글자 인식이 어떤 글에서 틀리는지 본다. 읽어 본 쪽에서는 틀린 번역의 절반 넘게가 인식 탓이었다.
+- [ ] recognizer를 YomiFrame v2로 바꾼다. 유닛의 `-m`·`--mmproj`와 `SCANLATION_RECOGNIZE_PROMPT`를 함께 바꾼다. 9060 XT에서 멈추지 않는지와 속도를 본다. 견준 결과는 [BENCHMARKS.md](BENCHMARKS.md) 2절에 있다.
+- [ ] translator에 쪽 그림을 함께 보내고 모델을 만화용 Gemma 4로 바꾼다. 플러그인이 쪽 그림을 받아야 하고 `SCANLATION_HTTP_TIMEOUT`을 20으로 올린다. 그림 없이 모델만 바꾸면 나아지지 않는다. 결과는 [translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「새 모델 열과 쪽 그림을 견줬다」에 있다.
+- [ ] 노이즈가 많은 원고 몇 쪽에서 detector의 `conf`를 0.4로 낮춘 것과 `detector-v4-s_int8.onnx`를 본다. 깨끗한 원고에서는 둘 다 말풍선 밖 작은 글을 더 잡는다([BENCHMARKS.md](BENCHMARKS.md) 1절).
 
 ## 번역 문맥 — 탭 제목은 넘기지 않는다
 

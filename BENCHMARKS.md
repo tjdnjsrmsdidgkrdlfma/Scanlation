@@ -68,6 +68,23 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 - **conf 0.3 → 0.6**이 저신뢰 노이즈를 실제 텍스트 손실 없이 잘라냈다.
 - **conf로 못 잡는 잔여물이 있다.** 고신뢰 노이즈(예: 노이즈/133914778)는 어떤 conf에서도 살아남는다 — 필요한 건 conf가 아니라 **크기 하한**이다. `min_area`·`min_side`로 구현돼 `/admin`에 있고(env `SCANLATION_DETECT_MIN_AREA`/`_MIN_SIDE`), **기본은 0 = 끔**이다. 켤 값은 실사용 박스 분포를 보고 정한다 — 아직 안 정했다.
 
+## 새 후보와 견준 것 (2027-01-01)
+
+네 컷 만화 20쪽과 팬 만화 7쪽에 네모를 그려 Claude(Opus 5.6)가 눈으로 셌고, 색이 있는 공식 게임 만화 28쪽을 더했다. **노이즈가 많은 원고는 자료에 없다.** 시간은 CPU 4스레드 단독의 쪽당 중앙값이다.
+
+| 모델 | 놓친 말풍선 대사 | 말풍선 밖 작은 글 26개 가운데 | 시간 |
+|---|---|---|---|
+| 지금 모델, `conf=0.6` | 0 | 6 | 385ms |
+| 지금 모델, `conf=0.4` | 0 | 약 13 | 같다 |
+| 같은 저장소의 `detector-v4-s_int8.onnx`, `conf=0.4` | 1(팬 만화) | 17 | **66ms** |
+| `lordtrilink/manga-text-detector-v0` | 게임 만화에서 24 | 17 | — |
+| `mayocream/comic-layout-yolo26s` | 게임 만화에서 44 | — | — |
+| `tori29umai/rtdetrv4-x-manga109s_v4` | 말풍선 밖 글 15 | — | 약 6초 |
+| `koharu-layout-highres` ONNX | — | — | 15초 초과 |
+
+- 이 자료에서는 `conf=0.4`와 v4-s 모두 글이 아닌 것을 잡지 않았다. 다만 `conf`를 0.6으로 올린 까닭이 노이즈이므로, 노이즈 원고로 보기 전에는 바꾸지 않는다.
+- v4-s는 INT8인데도 빠르다. 아래 「남은 레버」의 「INT8은 오히려 느리다」는 지금 모델을 내보낸 ONNX의 이야기다.
+
 ## 남은 레버
 
 - **torch 안의 CPU 레버는 소진됐다 (2026-08-05 실측)** — 단독 실행 기준 per-page 237ms인데 **forward가 98%**다(전처리 4.4ms + 후처리 0.4ms = 2%). 스레드는 **8이 최적이고 이미 그 값**이며(1→892 / 4→303 / **8→223** / 12→257 / 16→253ms) 12·16이 느려지는 것도 recognize의 "물리 코어가 단위" 결론과 같다. `torch.inference_mode`는 223.9 vs 225.8ms로 **노이즈**다([PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) Tier 1-C는 이걸로 닫힌다). **입력이 640×640 고정**이라(2400×1800 페이지가 비율 무시하고 리사이즈된다) 해상도 노브도 없다.
@@ -117,6 +134,26 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 - **dots.ocr** — transformers **4.51.0**이 정확히 필요하고, 모델 경로에 마침표가 있으면(`dots.ocr`) `transformers_modules`가 깨져 마침표 없는 경로(`snapshot_download`)로 받아야 한다. `repetition_penalty=1.1`, ~1583ms/크롭. LaTeX를 지어내고 손글씨에서 반복 루프에 빠진다.
 - **mit_48px 계열**(zyddnys/manga-image-translator, GPL) — **줄 단위** OCR이라 줄 분리기가 줄 하나씩 먹여야 한다. 채점에 쓴 잉크 투영 분리기는 거칠었고, 말풍선X·손글씨에서 무너진 것은 모델이 아니라 이 분리기 탓일 수 있다(검출기 quad로 줄을 따 보는 대안은 채점을 다시 돌리지 못했다). 속도는 ctc 36ms/크롭, attention 1206ms/크롭. gnurt2041/MangaOCR은 학습 저장소라 공개 가중치가 없다.
 - **MangaLMM**(hal-utokyo, Qwen2.5-VL-7B 기반) — 크롭이 아니라 **페이지 전체**에서 검출과 인식을 한 번에 하는 모델이라 크롭 OCR 표에 들어가지 않는다. 크롭을 먹이면 곧바로 EOS를 낸다. 4비트(nf4, 5.9GB)로 올려야 한다(bf16 ~16GB는 오프로드로 스래싱). 프롬프트는 `Please perform OCR on this image and output the recognized Japanese text along with its position (grounding).` 그대로, `min_pixels=3136`·`max_pixels=2116800`, 출력은 `{bbox_2d, text_content}` JSON 목록이고 ~17초/페이지다. 검출→크롭→OCR을 한 모델로 바꿀 후보지만 아직 채점하지 않았다.
+
+## 새 후보와 견준 것 (2027-01-01)
+
+네 컷 만화 글 조각 244개와 팬 만화 32개에서 **뜻이 달라지게 읽은 것**을 셌다. 모델끼리 답이 갈린 조각만 Claude(Opus 5.6)가 그림을 보고 정답을 정했으므로, 모두 똑같이 틀린 것은 빠져 있다. 위의 사람 채점과 잣대가 다르다.
+
+| 모델 | 276조각 | 네 컷 만화 전체 1,265조각 | 조각당 | 실행 |
+|---|---|---|---|---|
+| **YomiFrame v2**(`SkyGazerZ/PaddleOCR-VL-1.8-manga-yomiframe-v2-GGUF`) | **0** | **1** | **250ms** | llama.cpp |
+| Hayai v2.7 | 4 | — | 190ms | CPU, transformers(`trust_remote_code`) |
+| CharSpot v2-base(`muscgab/manga-ocr-charspot-v2-base`) | 5 | 3 | 19ms(p90 71) | CPU, ONNX |
+| PaddleOCR-VL-1.8 만화판(`mayocream/PaddleOCR-VL-1.8-manga-GGUF`) | 7 | — | — | llama.cpp |
+| PaddleOCR-VL-For-Manga(지금) | 15 | 25 | 296ms | llama.cpp |
+
+llama.cpp 줄은 배포와 같은 실행 파일로 MI50에서 잰 값이라 9060 XT의 속도가 아니다. YomiFrame은 `llama-quantize`로 만든 Q8_0이고, 276조각 모두 BF16과 글자까지 같다(BF16은 306ms).
+
+- **지금 모델의 15개 가운데 9개가 팬 만화 32조각에서 나왔다.** 글씨가 또렷한 공식 게임 만화 216조각에서는 셋이 거의 같다.
+- **지금 모델이 틀리는 글**: 손글씨(`変なとこ`→`ホズなとこ`, `机`→`れ`), 비슷한 한자(`会長`→`今長`, `牛丼`→`牛井`), 첫 글자나 첫 토막 빠짐(`次、`), 여는 따옴표 빠짐, 한자 `一`→`ー`, 읽는 순서.
+- **인식만 바로잡으면 번역도 바로잡힌다.** 인식이 틀려 번역이 틀린 14줄을 다시 번역하니 13줄이 맞았다.
+- YomiFrame v2는 프롬프트가 `OCR:`이 아니라 `Recognize all Japanese text in this manga image crop. Return only the exact Japanese text. Preserve punctuation. Do not translate or explain.`이다(`SCANLATION_RECOGNIZE_PROMPT`). 허가는 CC BY-NC-SA 4.0(비상업)이고, 앞 판은 Apache-2.0이나 재지 않았다.
+- CharSpot은 CPU로 도는 대안이다. 긴 가로글과 숫자, 작은 가나에 약하고 플러그인을 새로 만들어야 한다.
 
 ## 속도 변천사 — 같은 42 크롭 기준
 
