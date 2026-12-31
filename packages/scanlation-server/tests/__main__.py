@@ -27,6 +27,7 @@ from tests import (
     test_routes_run,
     test_routes_settings,
     test_state,
+    test_tidy,
     test_web_i18n,
 )
 from tests.helpers import run_modules
@@ -40,6 +41,7 @@ if __name__ == "__main__":
         test_inference_gate,
         test_engine_pool,
         test_pipeline,
+        test_tidy,
         test_state,
         test_cache,
         test_catalog,

@@ -23,6 +23,7 @@ from .engine_pool import detect_pool, recognize_pool
 from .pipeline import detect_regions, recognize_regions, recognized_to_result, translate_regions
 from .registry import registry
 from .state import state
+from .tidy import tidy
 
 logger = logging.getLogger("scanlation.run")
 
@@ -71,7 +72,8 @@ def make_plan(request_options: dict | None) -> RunPlan:
 
 def cached_result(plan: RunPlan, md5: str) -> list | None:
     """The cached page result for this plan+image, or None on a miss."""
-    return cache.get_run(md5, *plan.cache_key)
+    hit = cache.get_run(md5, *plan.cache_key)
+    return hit and tidy(hit, plan.dst)
 
 
 def _detect_sync(img, plan: RunPlan):
@@ -247,7 +249,7 @@ async def run_page(plan: RunPlan, md5: str, contents: str, *, skip_translate: bo
                      "recognize_ms", "semwait_ms", "translate_ms", "total_ms")}},
             regions=region_rows, skip_translate=skip_translate,
         )
-        return result, timing
+        return tidy(result, plan.dst), timing
 
     # skip_translate in the dedup key so a recognize-only run never joins (or is joined
     # by) a full run for the same image — they compute different results.

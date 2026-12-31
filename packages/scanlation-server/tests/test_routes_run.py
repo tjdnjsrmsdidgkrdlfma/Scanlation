@@ -111,6 +111,28 @@ def test_skip_translate_is_recognize_only_and_bypasses_cache():
     assert hit.status_code == 200 and all(it["destination"] for it in hit.json()["result"])
 
 
+
+def test_response_is_tidied_and_the_cache_keeps_the_raw_translation():
+    """Fresh and cached responses are tidied alike; what is stored is not."""
+    from app.cache import cache
+    from app.orchestrator import make_plan
+    from tests.fake_engines import DummyTranslator
+
+    original = DummyTranslator.translate
+    DummyTranslator.translate = lambda self, text, src, dst, options: "몬헌(몬스터 헌터)ー!"
+    try:
+        c = client()
+        p = payload(color=(17, 201, 90))  # unique md5
+        work = c.post("/run_pipeline/", json={"md5": p["md5"], "contents": p["b64"]})
+    finally:
+        DummyTranslator.translate = original
+    hit = c.post("/run_lookup/", json={"md5": p["md5"]})
+    for r in (work, hit):
+        assert [it["destination"] for it in r.json()["result"]] == ["몬헌!", "몬헌!"]
+    raw = cache.get_run(p["md5"], *make_plan(None).cache_key)
+    assert [it["destination"] for it in raw] == ["몬헌(몬스터 헌터)ー!"] * 2
+
+
 TESTS = [
     test_run_pipeline_work_returns_result_items,
     test_run_pipeline_md5_mismatch_is_400,
@@ -119,6 +141,7 @@ TESTS = [
     test_run_pipeline_requires_contents,
     test_run_pipeline_returns_per_stage_timing,
     test_skip_translate_is_recognize_only_and_bypasses_cache,
+    test_response_is_tidied_and_the_cache_keeps_the_raw_translation,
 ]
 
 if __name__ == "__main__":
