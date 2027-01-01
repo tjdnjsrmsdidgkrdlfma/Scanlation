@@ -8,6 +8,7 @@ weights first (tools/install.py comic-text-and-bubble-detector or POST /install_
 from __future__ import annotations
 
 import importlib.util
+import os
 
 import numpy as np
 from PIL import Image
@@ -28,6 +29,7 @@ def test_comic_text_and_bubble_detector_runs_without_crashing():
 
     detector = ComicTextAndBubbleDetector()
     detector.load()
+    assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
     img = Image.new("RGB", (800, 1200), (255, 255, 255))
     regions = detector.detect(img, {})
     assert isinstance(regions, list)

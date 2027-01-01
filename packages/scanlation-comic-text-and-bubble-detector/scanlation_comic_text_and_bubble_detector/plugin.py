@@ -82,6 +82,8 @@ class ComicTextAndBubbleDetector(LocalModelEngineBase):
         self._log.info("%s installed -> %s", self.WEIGHTS, d)
 
     def _load(self, device: str) -> None:
+        # The stock wheel reports usage to Microsoft unless this is set before it initializes.
+        os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
         import onnxruntime as ort  # lazy
 
         self._session = ort.InferenceSession(
