@@ -12,9 +12,9 @@ skipped, so a stopped run resumes where it left off.
 
 The MI50 has no thermal throttle, so the run watches it (PCI 1002:66a1, hwmon
 temp2/temp3 = junction/mem) the whole time: before each page it waits while
-junction is at --pause-at or above until it falls to --resume-at, and junction or
-mem at --abort-at on two samples in a row stops the run once the page in flight
-returns. It never signals the server. A host without the card (a remote server)
+junction is at --pause-at or above until it falls to --resume-at, and junction at
+--abort-at or mem at --abort-mem-at on two samples in a row stops the run once the
+page in flight returns. It never signals the server. A host without the card (a remote server)
 needs --no-guard.
 
   # on the GPU host, against the docker-compose port
@@ -79,10 +79,11 @@ class Guard(threading.Thread):
     """Samples junction/mem once a second. A runtime-suspended card is idle and cold,
     and reading its sensors would wake it, so it reads as None."""
 
-    def __init__(self, dev: str, abort_at: float):
+    def __init__(self, dev: str, abort_at: float, abort_mem_at: float):
         super().__init__(daemon=True)
         self.dev = dev
         self.abort_at = abort_at
+        self.abort_mem_at = abort_mem_at
         self.junction: float | None = None
         self.mem: float | None = None
         self.peak = 0.0
@@ -108,7 +109,8 @@ class Guard(threading.Thread):
             hot = [v for v in (self.junction, self.mem) if v is not None]
             if hot:
                 self.peak = max(self.peak, *hot)
-            if any(v >= self.abort_at for v in hot):
+            if ((self.junction is not None and self.junction >= self.abort_at)
+                    or (self.mem is not None and self.mem >= self.abort_mem_at)):
                 over += 1
                 if over >= 2:
                     self.reason = f"junction {self.junction}C / mem {self.mem}C"
@@ -289,9 +291,10 @@ def main() -> int:
     ap.add_argument("--min-font-size", type=int, help="font-size floor px (default: the server's min_font_size)")
     ap.add_argument("--quality", type=int, default=90, help="JPEG/WebP/AVIF quality (default: %(default)s)")
     ap.add_argument("--overwrite", action="store_true", help="redo pages already in the output folder")
-    ap.add_argument("--pause-at", type=float, default=80.0, help="MI50 junction C that holds the next page")
-    ap.add_argument("--resume-at", type=float, default=65.0, help="junction C a held run resumes at")
-    ap.add_argument("--abort-at", type=float, default=90.0, help="junction/mem C that stops the run")
+    ap.add_argument("--pause-at", type=float, default=90.0, help="MI50 junction C that holds the next page")
+    ap.add_argument("--resume-at", type=float, default=75.0, help="junction C a held run resumes at")
+    ap.add_argument("--abort-at", type=float, default=95.0, help="junction C that stops the run")
+    ap.add_argument("--abort-mem-at", type=float, default=90.0, help="mem C that stops the run (HBM crit is 94)")
     ap.add_argument("--no-guard", action="store_true", help="run without the MI50 on this host")
     a = ap.parse_args()
 
@@ -310,7 +313,7 @@ def main() -> int:
         dev = find_mi50()
         if not dev:
             sys.exit("no MI50 (1002:66a1) on this host; run on the GPU host or pass --no-guard")
-        guard = Guard(dev, a.abort_at)
+        guard = Guard(dev, a.abort_at, a.abort_mem_at)
         guard.start()
         time.sleep(1.2)  # first sample in before the first page
 
