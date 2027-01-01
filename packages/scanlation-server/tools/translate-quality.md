@@ -178,7 +178,7 @@ Qwen3.6에서 본 오역(레지스터·고유명사·방향)에 더해, **번역
 - **Hy-MT3-30B-A3B** · **Kanana-2-30B-A3B** — 8쪽 예선에서 떨어졌다. 앞의 것은 이름과 뜻을 더 틀리고, 뒤의 것은 한 쪽을 일본어 그대로 냈다.
 - **Index-Translate-35B-A3B** — 가장 빠르지만 말투가 줄마다 바뀐다. **PLaMo-3-Translate-8B**는 5.5GB로 뜻이 gemma-4-26B-A4B만큼 맞지만 한국어가 어색하다.
 
-**결정: 만화용 Gemma 4 26B에 쪽 그림을 준다.** 번역기 `gemma-4-26b-a4b-manga-translate`이고, 프로덕션 유닛은 [deploy/llama.cpp-gemma-4-26b-a4b-manga-translate.service.example](../../../deploy/llama.cpp-gemma-4-26b-a4b-manga-translate.service.example)다. 배포한 유닛으로 잰 시간은 [BENCHMARKS.md](../../../BENCHMARKS.md)의 「지금의 파이프라인」에 있다.
+**결정: 만화용 Gemma 4 26B에 쪽 그림을 준다.** 번역기 `gemma-4-26b-a4b-manga-translate`이고, 프로덕션 유닛은 [deploy/llama.cpp-gemma-4-26b-a4b-manga-translate.service.example](../../../deploy/llama.cpp-gemma-4-26b-a4b-manga-translate.service.example)다. 배포한 유닛으로 잰 시간은 [BENCHMARKS.md](../../../BENCHMARKS.md)의 「지금의 파이프라인」에 있다. 공개된 것은 Q4_0 하나라 더 큰 양자화를 고를 수 없다. 구글의 QAT(4비트 학습) 원본에서 나온 것이고, GGUF를 열어 보면 텐서마다의 비트 수가 unsloth의 gemma-4-26B-A4B QAT와 같다 — 임베딩만 이쪽이 Q6_K, 그쪽이 Q4_0이다.
 
 ### 채택한 번역기의 설정 값
 
