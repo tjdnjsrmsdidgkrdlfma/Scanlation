@@ -56,7 +56,7 @@ systemctl enable --now llama.cpp-gemma-4-26B-A4B.service   # Conflicts=가 앞�
 
 - **공용 줄이 먼저 깔려 있어야 한다** — `/usr/local/bin/gpu`, `/usr/local/lib/gpugate/`, 곁 유닛 틀 `/etc/systemd/system/gpu-hold@.service`, 상태 폴더 설정 `/etc/tmpfiles.d/gpu.conf`. 원본과 까는 법은 이 저장소가 아니라 MyLife 저장소의 `server/gpu/`다. 없이 drop-in만 걸면 곁 유닛이 뜨지 못해 recognize도 뜨지 않는다.
 - **recognize는 기다리지 않는다.** 일괄 작업이 카드를 쥔 동안 들어온 요청은 연결이 바로 닫혀 실패하고, 그 페이지는 500이 된다. 거절될 때마다 저널에 `못 잡음 Scanlation 글자 인식 — 9060 XT 주인: …`이 남는다(`journalctl -t gpu`). 거절된 곁 유닛은 `failed`로 남고, 다음에 잡으면 풀린다.
-- **translate는 줄에 서지 않는다.** 쪽 그림을 읽는 부분(비전 인코더)만 이 카드에 있고, 글자를 인식하는 동안 쪽마다 1초쯤 함께 돈다. 늘 떠 있어 줄에 세울 수 없으므로 「한 번에 하나」의 예외로 두고, 공용 줄도 이 유닛을 세지 않는다(`gpugate.py`의 `RESIDENT`). 카드가 멈추면 recognize의 watchdog이 둘 다 다시 띄운다. 예외를 걷으려면 translate 유닛에서 `--device Vulkan0 --mmproj-device Vulkan1`을 빼고 `GGML_VK_VISIBLE_DEVICES=1`로 둔다.
+- **translate는 줄에 서지 않는다.** 쪽 그림을 읽는 부분(비전 인코더)만 이 카드에 있고, 글자 인식과 쪽마다 0.3~1초 함께 돈다. 늘 떠 있어 줄에 세울 수 없으므로 「한 번에 하나」의 예외로 두고, 공용 줄도 이 유닛을 세지 않는다(`gpugate.py`의 `RESIDENT`). 카드가 멈추면 recognize의 watchdog이 둘 다 다시 띄운다. 예외를 걷으려면 translate 유닛에서 `--device Vulkan0 --mmproj-device Vulkan1`을 빼고 `GGML_VK_VISIBLE_DEVICES=1`로 둔다.
 - **recognize가 떠 있으면 일괄 작업이 기다린다.** 곁 유닛은 서버가 떠 있는 동안(마지막 요청 5분 뒤까지) 줄을 쥐고, 서버가 유휴로 내려가면 같이 내려가 놓는다. 기다리는 쪽은 「Scanlation 글자 인식 — 요청이 끊기고 5분 뒤 내려간다」를 1분마다 찍는다.
 - **llama-server가 죽어 `Restart=on-failure`로 다시 뜰 때는 곁 유닛도 다시 뜬다.** 그 사이(30초) 줄이 비므로, 기다리던 일괄 작업이 먼저 잡으면 recognize의 재시작은 거절된다.
 
@@ -91,6 +91,22 @@ systemctl stop gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; systemctl rese
 걸었는지는 `systemctl cat llama.cpp-PaddleOCR-VL-For-Manga.service`에 drop-in이 보이는지로 본다.
 
 YomiFrame v2 한 벌도 같은 drop-in 넷을 쓴다 — 위 명령에서 이름의 `PaddleOCR-VL-For-Manga`를 `PaddleOCR-VL-1.8-manga-yomiframe-v2`로 바꾼다.
+
+## 번역용 llama.cpp 빌드 — `/opt/llama/llama.cpp-encode-ahead`
+
+translate 유닛은 [llama.cpp-encode-ahead.patch](llama.cpp-encode-ahead.patch)를 얹은 b12974(`72a780e6a`)를 쓴다. 고치지 않은 llama-server는 쪽 그림을 숫자로 바꾸는 동안 다른 쪽의 번역을 멈춘다. 패치는 그 일을 요청을 받은 스레드로 옮기고, 그림만 먼저 바꾸게 하는 `"encode_media": true`를 `/v1/chat/completions/input_tokens`에 더한다([translate-quality.md](../packages/scanlation-server/tools/translate-quality.md)의 「차례를 기다리는 쪽은 그림만 바꿔 둔다」).
+
+```bash
+# recognize가 쓰는 /opt/llama/llama.cpp의 worktree로 둔다
+git -C /opt/llama/llama.cpp fetch && git -C /opt/llama/llama.cpp worktree add --detach /opt/llama/llama.cpp-encode-ahead 72a780e6a
+cd /opt/llama/llama.cpp-encode-ahead && git apply /opt/Scanlation/deploy/llama.cpp-encode-ahead.patch
+cmake -B build-vulkan -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_TESTS=OFF
+cmake --build build-vulkan --target llama-server -j 12   # 3분쯤
+```
+
+- **고치지 않은 llama-server로도 돈다.** 플래그를 모르는 서버는 토큰만 세고, 번역할 때 그림을 함께 바꾼다.
+- **새 판으로 올릴 때는** 패치가 그대로 얹히는지(`git apply --check`)부터 본다. 고치는 자리는 `tools/mtmd/mtmd.cpp`의 `mtmd_batch_encode`와 `tools/server/server-context.cpp`의 두 요청 처리부다.
+- **동작을 보려면** 유닛에 `-lv 4`를 붙인다. `image encoded ahead … took`이 미리 바꾼 시각이고, 번역 요청에서는 1ms 안쪽이어야 한다.
 
 ## 모델 레이아웃 — `/opt/models` 한 뿌리
 
