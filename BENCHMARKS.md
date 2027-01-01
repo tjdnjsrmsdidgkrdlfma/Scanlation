@@ -4,7 +4,25 @@
 
 ## 지금의 파이프라인 (기준선)
 
-같은 21장 챕터를 [run_report.py](packages/scanlation-server/tools/run_report.py) serial로 돌린 값. **양 llama-server 재시작 직후**(프롬프트 캐시 없음), recognizer 옵션 `box` / 300k. 측정 2026-07-26, 출처 [recognize-decode-bound.md §8](packages/scanlation-server/tools/recognize-decode-bound.md).
+배포한 유닛으로 네 컷 만화와 색이 있는 게임 만화를 한 쪽씩 보내 쟀다(2027-01-01, MI50 전력 캡 100W). 앞 엔진은 같은 날 같은 쪽으로 쟀다.
+
+| 스테이지 | 엔진 | 디바이스 | 한 쪽 평균 | 비중 | 앞 엔진 |
+|---|---|---|--:|--:|---|
+| **detect** | comic-text-and-bubble-detector (RT-DETR-v2) | CPU | 약 0.25초 | 4% | — |
+| **recognize** | PaddleOCR-VL-1.8-manga-yomiframe-v2 (llama.cpp/Vulkan) | 9060 XT | 0.99초 | 16% | PaddleOCR-VL-For-Manga 1.20초 |
+| **translate** | gemma-4-26b-a4b-manga-translate + 쪽 그림 (llama.cpp/Vulkan) | MI50 | 5.10초(중앙값 4.90) | 80% | gemma-4-26B-A4B 3.14초(중앙값 3.34) |
+
+recognize는 28쪽 291조각, translate는 그 가운데 9쪽이다.
+
+- 이어서 번역하면: 48쪽에 281초(쪽당 5.8초), 앞 번역기는 171초(3.6초). 둘 다 두 쪽씩 보냈다.
+- 앱에 처음 보는 11쪽을 여섯 쪽씩 겹쳐 보내면 40.6초에 모두 끝난다(쪽당 3.7초, 번역은 두 쪽씩). 인식기가 내려가 있을 때의 첫 쪽은 8.9초다.
+- 큰 쪽은 그림과 원문을 읽는 데만 3초 안팎이 든다. 네 컷 쪽(420×1200)은 1.5초다.
+
+**다음 레버는 translate(80%)다.** 나머지 둘을 모두 없애도 한 쪽에 5초가 남는다.
+
+### 앞 구성 (2026-07-26)
+
+같은 21장 챕터를 [run_report.py](packages/scanlation-server/tools/run_report.py) serial로 돌린 값. **양 llama-server 재시작 직후**(프롬프트 캐시 없음), recognizer 옵션 `box` / 300k, MI50 전력 캡 150W. 출처 [recognize-decode-bound.md §8](packages/scanlation-server/tools/recognize-decode-bound.md). 쪽도 전력 캡도 달라 위 표와 나란히 놓지 않는다.
 
 | 스테이지 | 엔진 | 디바이스 | 중앙값 | 비중 |
 |---|---|---|---|---|
@@ -12,11 +30,11 @@
 | **detect** | comic-text-and-bubble-detector (RT-DETR-v2) | CPU | 302.1ms | 14.4% |
 | **recognize** | PaddleOCR-VL-For-Manga (llama.cpp/Vulkan) | 9060 XT | 502.8ms | 23.9% |
 | **translate** | gemma-4-26B-A4B (llama.cpp/Vulkan) | MI50 | 1293.8ms | 61.6% |
-
-> 재확인 (2026-07-26): recognize를 socket activation으로 온디맨드화한 뒤 같은 구성으로 5페이지 serial — **0.437 p/s**(위 0.43과 일치), detect ~295 / recognize 377~682 / translate 958~1392ms. 유휴 후 첫 페이지만 콜드스타트(detect 3072 · recognize 2690ms)를 낸다.
 | 페이지 total | | | **2101.6ms** | serial 0.43 p/s · 동시성 2에서 21장 32.8초 |
 
-lockwait / semwait 모두 0 — 서버 측 직렬화는 남아 있지 않다. **다음 레버는 translate(62%), 그 다음이 detect(14.4%)다.**
+> 재확인 (2026-07-26): recognize를 socket activation으로 온디맨드화한 뒤 같은 구성으로 5페이지 serial — **0.437 p/s**(위 0.43과 일치), detect ~295 / recognize 377~682 / translate 958~1392ms. 유휴 후 첫 페이지만 콜드스타트(detect 3072 · recognize 2690ms)를 낸다.
+
+lockwait / semwait 모두 0 — 서버 측 직렬화는 남아 있지 않다.
 
 ## 문서 지도
 
@@ -48,7 +66,7 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 | 확정 튜닝 | `conf=0.6`, `nms_iou=0.6`, `contain_thresh=0.85`, 클래스 `text_bubble`+`text_free` |
 | 후처리 | IoU + **IoS**(intersection-over-smaller) dedup — RT-DETR은 NMS-free인데도 중첩·내포 박스를 낸다 |
 | 대가 | **축 정렬 박스만** — 회전 quad를 주던 comic-text-detector의 이점을 포기했다 |
-| 현재 비용 | CPU 302ms/페이지 = 파이프라인의 **14.4%** |
+| 현재 비용 | CPU 0.25~0.3초/페이지 = 파이프라인의 **4%** |
 
 ## 대결 방법
 
@@ -70,7 +88,7 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 
 ## 새 후보와 견준 것 (2027-01-01)
 
-네 컷 만화 20쪽과 팬 만화 7쪽에 네모를 그려 Claude(Opus 5.6)가 눈으로 셌고, 색이 있는 공식 게임 만화 28쪽을 더했다. **노이즈가 많은 원고는 자료에 없다.** 시간은 CPU 4스레드 단독의 쪽당 중앙값이다.
+네 컷 만화 20쪽과 팬 만화 7쪽에 네모를 그려 Claude(Opus 5.6)가 눈으로 셌고, 색이 있는 공식 게임 만화 28쪽을 더했다. 손글씨와 거친 톤은 아래 표에서 따로 본다. 시간은 CPU 4스레드 단독의 쪽당 중앙값이다.
 
 | 모델 | 놓친 말풍선 대사 | 말풍선 밖 작은 글 26개 가운데 | 시간 |
 |---|---|---|---|
@@ -82,7 +100,22 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 | `tori29umai/rtdetrv4-x-manga109s_v4` | 말풍선 밖 글 15 | — | 약 6초 |
 | `koharu-layout-highres` ONNX | — | — | 15초 초과 |
 
-- 이 자료에서는 `conf=0.4`와 v4-s 모두 글이 아닌 것을 잡지 않았다. 다만 `conf`를 0.6으로 올린 까닭이 노이즈이므로, 노이즈 원고로 보기 전에는 바꾸지 않는다.
+- 이 자료에서는 `conf=0.4`와 v4-s 모두 글이 아닌 것을 잡지 않았다.
+
+**손글씨와 거친 원고까지 넣으면 v4-s를 `conf=0.3`으로 쓰는 것이 가장 낫다.** 전체 이용가 팬 만화에서 손글씨 14쪽과, 평평한 곳의 거칠기를 재어 고른 톤·노이즈 16쪽을 더했다. 78쪽에서 어느 설정이든 상자를 그렸고 인식기(YomiFrame v2)가 글자를 읽어 낸 자리를 모두 모으고, 설정마다 그 가운데 몇 곳을 찾는지 셌다. 모든 설정이 함께 놓친 글은 세지 못한다.
+
+| 설정 | 손글씨·노이즈 30쪽 (271곳) | 네 컷 20쪽 (281곳) | 게임 28쪽 (227곳) | 합계 779곳 | 지금 찾는 것 가운데 잃는 곳 |
+|---|--:|--:|--:|--:|--:|
+| 지금 모델 `conf=0.6`(배포) | 215 | 244 | 216 | 675 | — |
+| 지금 모델 `conf=0.4` | 246 | 256 | 223 | 725 | 0 |
+| v4-s INT8 `conf=0.4` | 232 | 264 | 219 | 715 | 7 |
+| **v4-s INT8 `conf=0.3`** | 250 | 280 | 222 | **752** | 3 |
+| v4-s 원본(FP32) `conf=0.3` | 255 | 266 | 226 | 747 | 3 |
+
+- v4-s만 찾은 것에는 대사도 있다(`…結婚しよう`, `むかえにきたのにっ`). 나머지는 대부분 말풍선 밖 혼잣말과 효과음이다. 잃는 3곳은 효과음과, 다른 상자와 겹친 글이다.
+- 헛상자(얼굴 그림, 빈 톤)는 78쪽에 10개이고 지금 모델을 0.4로 낮추면 3개다. 모두 인식기가 빈 글로 돌려주어 번역까지 가지 않는다.
+- 두 모델이 같은 자리에 그린 상자를 읽히면 글자까지 같은 것이 686개, 다른 것이 21개다. 다른 것은 붙은 글을 나눈 것이 많고, 끝 글자를 자른 것이 하나 있다(`…繋ぐのよ`→`…繋ぐ`).
+- FP32 파일은 저장소에서 지워져 있고(커밋 `5084e7d`에만 남았다) 속도도 INT8과 같아(4스레드에서 48ms 대 52ms, 지금 모델 317ms) 고를 까닭이 없다.
 - v4-s는 INT8인데도 빠르다. 아래 「남은 레버」의 「INT8은 오히려 느리다」는 지금 모델을 내보낸 ONNX의 이야기다.
 
 ## 남은 레버
@@ -96,17 +129,19 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 
 ---
 
-# 2. recognizer — PaddleOCR-VL-For-Manga
+# 2. recognizer — PaddleOCR-VL-1.8 manga YomiFrame v2
 
 ## 결론
 
 | 항목 | 값 |
 |---|---|
-| 채택 모델 | **`jzhang533/PaddleOCR-VL-For-Manga`** — 인간 블라인드 채점 **88%**, 약한 분류가 없다 |
-| 런타임 | **llama.cpp**(GGUF, Vulkan). transformers 경로도 `/admin`에 폴백으로 남아 있다 |
-| 속도 | **4.28 crops/sec**(9060 XT, `box`/300k) — transformers 순차 0.557 대비 7.7x |
+| 채택 모델 | **`SkyGazerZ/PaddleOCR-VL-1.8-manga-yomiframe-v2-GGUF`** Q8_0 — 뜻이 달라지게 읽은 것이 276조각에 0개다(아래 「새 후보와 견준 것」). 비상업 허가(CC BY-NC-SA 4.0) |
+| 앞 모델 | `jzhang533/PaddleOCR-VL-For-Manga` — 인간 블라인드 채점 **88%**. `/admin`에서 `llama.cpp` 인식기를 고르면 쓴다 |
+| 런타임 | **llama.cpp**(GGUF, Vulkan). 앞 모델은 transformers 경로도 `/admin`에 폴백으로 남아 있다 |
+| 속도 | 9060 XT에서 조각당 **101ms**, 앞 모델 115ms(28쪽·291조각, `box`/300k). 아래 변천사의 crops/sec는 앞 모델을 다른 42크롭에서 잰 값이라 이 둘과 나란히 놓지 않는다 |
 | GPU 핀 | **`GGML_VK_VISIBLE_DEVICES` 필수**. `--device`로 걸면 4.4x를 잃는다 |
 | 전처리 | `downscale_mode=box`, `max_pixels=300000` |
+| 겹쳐 보내는 수 | **2** — `/admin` 플러그인 옵션의 인식 동시 처리 수 |
 | 폴백 | manga-ocr — 74%지만 CPU 171ms/crop으로 돌아간다 |
 
 ## 정확도 — 인간 블라인드 채점 (106 크롭, 분류별 수용률 %)
@@ -145,15 +180,27 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 | Hayai v2.7 | 4 | — | 190ms | CPU, transformers(`trust_remote_code`) |
 | CharSpot v2-base(`muscgab/manga-ocr-charspot-v2-base`) | 5 | 3 | 19ms(p90 71) | CPU, ONNX |
 | PaddleOCR-VL-1.8 만화판(`mayocream/PaddleOCR-VL-1.8-manga-GGUF`) | 7 | — | — | llama.cpp |
-| PaddleOCR-VL-For-Manga(지금) | 15 | 25 | 296ms | llama.cpp |
+| PaddleOCR-VL-For-Manga | 15 | 25 | 296ms | llama.cpp |
 
-llama.cpp 줄은 배포와 같은 실행 파일로 MI50에서 잰 값이라 9060 XT의 속도가 아니다. YomiFrame은 `llama-quantize`로 만든 Q8_0이고, 276조각 모두 BF16과 글자까지 같다(BF16은 306ms).
+llama.cpp 줄은 배포와 같은 실행 파일로 MI50에서 잰 값이라 9060 XT의 속도가 아니다 — 9060 XT에서는 101ms 대 115ms다. YomiFrame은 `llama-quantize`로 만든 Q8_0이고, 276조각 모두 BF16과 글자까지 같다(BF16은 306ms).
 
-- **지금 모델의 15개 가운데 9개가 팬 만화 32조각에서 나왔다.** 글씨가 또렷한 공식 게임 만화 216조각에서는 셋이 거의 같다.
-- **지금 모델이 틀리는 글**: 손글씨(`変なとこ`→`ホズなとこ`, `机`→`れ`), 비슷한 한자(`会長`→`今長`, `牛丼`→`牛井`), 첫 글자나 첫 토막 빠짐(`次、`), 여는 따옴표 빠짐, 한자 `一`→`ー`, 읽는 순서.
+- **PaddleOCR-VL-For-Manga의 15개 가운데 9개가 팬 만화 32조각에서 나왔다.** 글씨가 또렷한 공식 게임 만화 216조각에서는 셋이 거의 같다.
+- **PaddleOCR-VL-For-Manga가 틀리는 글**: 손글씨(`変なとこ`→`ホズなとこ`, `机`→`れ`), 비슷한 한자(`会長`→`今長`, `牛丼`→`牛井`), 첫 글자나 첫 토막 빠짐(`次、`), 여는 따옴표 빠짐, 한자 `一`→`ー`, 읽는 순서.
 - **인식만 바로잡으면 번역도 바로잡힌다.** 인식이 틀려 번역이 틀린 14줄을 다시 번역하니 13줄이 맞았다.
-- YomiFrame v2는 프롬프트가 `OCR:`이 아니라 `Recognize all Japanese text in this manga image crop. Return only the exact Japanese text. Preserve punctuation. Do not translate or explain.`이다(`SCANLATION_RECOGNIZE_PROMPT`). 허가는 CC BY-NC-SA 4.0(비상업)이고, 앞 판은 Apache-2.0이나 재지 않았다.
+- YomiFrame v2는 줄바꿈 없이 한 줄로, 문장부호는 반각(`!`·`?`)으로 읽는다. 학습된 지시문은 플러그인 안에 있다. 허가는 CC BY-NC-SA 4.0(비상업)이고, 그 앞 판은 Apache-2.0이나 재지 않았다.
+- 9060 XT에서 잰 네 컷·게임 만화 28쪽·291조각에서 표기 차이를 빼고 두 모델이 달리 읽은 것은 16개다. `本人当`→`本当`, `れの中`→`机の中`, `ー週間`→`一週間`처럼 대부분 바로잡은 것이고, 동그라미 셋(`○○○`)을 `CCc`로 읽은 것과 `♡`를 빠뜨린 것이 하나씩 있다.
 - CharSpot은 CPU로 도는 대안이다. 긴 가로글과 숫자, 작은 가나에 약하고 플러그인을 새로 만들어야 한다.
+
+### YomiFrame v2의 설정 값
+
+78쪽의 676조각에서 쟀다(9060 XT, 배포한 유닛).
+
+| 설정 | 값 | 잰 것 |
+|---|---|---|
+| 겹쳐 보내는 수 | **2** | 서버만 보면 1 → 7.0조각/초, **2 → 9.6**, 4 → 10.1이고 조각 하나의 시간은 107 → 186 → 306ms다. 앱을 거치면 한 쪽이 1,095 → 987ms이고 읽은 글은 291조각 모두 같다. 앞 모델은 겹쳐도 이득이 없었다(아래 「레버 판정」) |
+| `max_pixels` | **300000** | 넘는 조각은 1.8%뿐이다. 그 조각에서 끔 308ms, 600k 286ms, 300k 215ms, 150k 157ms이고 달리 읽은 것은 37개에 1·2·3개다 |
+| `downscale_mode` | **box** | `lanczos`와 시간도 읽은 글도 같다 |
+| `max_tokens` | **256** | 실제 글은 50토큰을 넘지 않는다. `はぁあああ…`처럼 같은 글자가 이어지는 조각은 상한까지 되풀이할 때가 있다 |
 
 ## 속도 변천사 — 같은 42 크롭 기준
 
@@ -213,23 +260,24 @@ llama.cpp로 옮긴 뒤 구성이 뒤집혀 **이제 vision prefill이 per-crop�
 
 ---
 
-# 3. translator — gemma-4-26B-A4B on MI50
+# 3. translator — gemma-4-26b-a4b-manga-translate on MI50
 
 ## 결론
 
 | 항목 | 값 |
 |---|---|
 | 백엔드 | **llama.cpp + Vulkan(RADV)**. ROCm도 되지만(§ROCm 재도전) 빠르지 않고, **ollama는 시도 후 기각**했다 — 옆 카드의 recognize를 죽인다([translate-ollama-gfx906.md](packages/scanlation-server/tools/translate-ollama-gfx906.md)) |
-| 모델 | **`unsloth/gemma-4-26B-A4B-it-qat-GGUF`** — MoE(active 4B)라 26B인데도 빠르고 32GB에 넉넉, QAT quant |
-| 실측 | decode **89.3 t/s**(`--parallel 4` 기준선. 초기 raw 검증 89.88) · 대안 백엔드는 HIP 88.1 / ollama 83.4 |
+| 모델 | **`perennialtech/gemma-4-26b-a4b-manga-translate-gguf`** Q4_0 + mmproj BF16 — 쪽 그림을 함께 읽는다. 394줄 가운데 틀린 줄이 앞 모델 37개에서 22개로 준다([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)) |
+| 앞 모델 | **`unsloth/gemma-4-26B-A4B-it-qat-GGUF`** — MoE(active 4B)라 26B인데도 빠르고 32GB에 넉넉, QAT quant. `llama.cpp-gemma-4-26B-A4B.service`를 켜고 `/admin`에서 `llama.cpp` 번역기를 고르면 쓴다(두 유닛은 함께 뜨지 않는다) |
+| 실측 | decode **75 t/s**(100W). 앞 모델은 100W에서 80.5, 150W에서 89.3 t/s(`--parallel 4` 기준선. 초기 raw 검증 89.88) · 대안 백엔드는 HIP 88.1 / ollama 83.4. 이 절의 커널·대역폭·백엔드 분석은 앞 모델로 쟀다 |
 | idle 언로드 | **적용 안 함** — amdgpu가 MI50엔 런타임 PM을 안 켜서(`control=on`, auto는 Vega20의 BACO를 대상에서 뺀다) D3에 못 가므로 VRAM을 놓아도 전력 이득이 없고, 첫 요청 재로드(~5초)만 붙는다. 절전이 실이득인 recognize(9060 XT)에는 socket activation으로 적용했다 |
 | 파이프라인 효과 | 이전 GPU(ollama) 대비 translate **1.62x**(1509 → 933ms 평균) |
 | thinking | **off가 필수** — 플러그인 `think` 기본 False. 켜면 같은 페이지가 958ms → 26.6초 |
 | 폭주 방어 | 플러그인 `dry_multiplier` 0.8(근본) + 유닛 `--n-predict 1024`(백스톱) |
-| 전력 캡 | **150W** — decode 88.8~95.0 t/s로 225W와 동일, 비용 ≈ 0 |
+| 전력 캡 | **100W, junction 84°C부터 78°C로 식을 때까지 60W** — 쉬지 않고 48쪽을 번역해도 85°C에서 멈춘다([cooling-mi50-fans.md](packages/scanlation-server/tools/cooling-mi50-fans.md)). 150W는 225W와 속도가 같지만 지금 팬으로는 지속 부하를 못 식힌다 |
 | 서버 설정 | `-c 16384 --parallel 4` — 슬롯 비용은 4→8 사이가 절벽(-17%)이고 1~4는 평평하다 |
 | GPU 핀 | 두 llama-server를 각각 **`Environment=GGML_VK_VISIBLE_DEVICES=<N>`** 로. `--device`는 쓰지 않는다(mtmd 비전 인코더가 다른 카드로 샌다) |
-| 운영 동시성 | **4** — 서버 게이트 `translate_concurrency`. 피크 74°C로 완주하고 포화 천장의 80%를 낸다 |
+| 운영 동시성 | **2** — 서버 게이트 `translate_concurrency`. 여덟 쪽이 1 → 39.7초, 2 → 30.9초, 4 → 28.1초인데 4는 첫 쪽이 5.6초 늦게 나오고 더 뜨겁다 |
 
 **한 줄: gfx906에서 막힌 건 하드웨어가 아니라 런타임 패키징이었다.** ollama·llama.cpp 모두 **그 arch를 타깃으로 직접 빌드하면 ROCm으로 돈다**(`GPU_TARGETS`/`CMAKE_HIP_ARCHITECTURES=gfx906`). 배포 바이너리에 gfx906 코드가 없었을 뿐이고, 시스템 rocBLAS는 EPEL 7.2.0에서도 gfx906 커널 156개를 싣고 있어 되공급도 불필요하다. Vulkan(RADV)은 arch 비의존이라 지금도 유효한 대안이다 — 실제로 recognize는 Vulkan을 쓴다.
 
@@ -264,7 +312,7 @@ llama.cpp로 옮긴 뒤 구성이 뒤집혀 **이제 vision prefill이 per-crop�
 | 서브밋 배칭·동기화 축소 | 스텝의 **5.5%** (디스패치 갭 전부) |
 | 잔 커널 융합 — 상류 llama.cpp 몫 | 잔 커널이 스텝의 **~1/3** |
 
-**translate decode를 완전히 고쳐도 파이프라인 상한은 1.7배**(페이지 2101.6 → ~1240ms)다. 유도·재현은 [translate-gpu-mi50.md](packages/scanlation-server/tools/translate-gpu-mi50.md).
+**앞 구성에서 translate decode를 완전히 고쳐도 파이프라인 상한은 1.7배**(페이지 2101.6 → ~1240ms)다. 유도·재현은 [translate-gpu-mi50.md](packages/scanlation-server/tools/translate-gpu-mi50.md).
 
 ## 동시성과 열
 
@@ -276,7 +324,7 @@ llama.cpp로 옮긴 뒤 구성이 뒤집혀 **이제 vision prefill이 per-crop�
 | 2 | 24.8s | 0.847 p/s (×1.35) | 623ms | 1592ms | 77°C |
 | **4** | 16.0s | **1.309 p/s (×2.08)** | 794ms | 2103ms | 74°C |
 
-**동시성 4가 crit 없이 완주하고, 그게 운영값이다.** 처리량은 translate 포화 천장(1.64 req/s)의 80%고 남은 격차는 prefill 고정비 + d+r 직렬 구간의 몫이다. 이 스윕은 실운영 게이트 그대로를 통과했다(`translate_concurrency` 4; 활성 recognizer(llama.cpp)는 풀 override가 없어 d+r **직렬** — state의 2/4 override는 비활성 torch 엔진 몫) — **실사용도 같은 수준으로 흐르고, 바꿀 운영값이 없다.** 첫 conc2는 0.715로 나왔는데 실행 순서 캐시 편향(교훈 4)이었고, 표준은 웜 재실행 값이다.
+**글만 보내는 gemma-4-26B-A4B는 이 냉각에서 동시성 4로 crit 없이 완주한다.** 쪽 그림을 보내는 지금 모델의 값은 2다([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「채택한 번역기의 설정 값」). 처리량은 translate 포화 천장(1.64 req/s)의 80%고 남은 격차는 prefill 고정비 + d+r 직렬 구간의 몫이다. 이 스윕은 실운영 게이트 그대로를 통과했다(`translate_concurrency` 4; 활성 recognizer(llama.cpp)는 풀 override가 없어 d+r **직렬** — state의 2/4 override는 비활성 torch 엔진 몫). 첫 conc2는 0.715로 나왔는데 실행 순서 캐시 편향(교훈 4)이었고, 표준은 웜 재실행 값이다.
 
 **단, 동시성 4는 냉각에 걸려 있다.** 케이스 팬만 쓰던 구성에서는 같은 스윕의 conc4가 20초 만에 junction crit(100°C)에 닿아 스로틀이 개입했고, 그래서 운영값이 2였다. 팬이 빠지거나 duty가 떨어지면 4는 다시 안전하지 않다([cooling-mi50-fans.md](packages/scanlation-server/tools/cooling-mi50-fans.md)).
 

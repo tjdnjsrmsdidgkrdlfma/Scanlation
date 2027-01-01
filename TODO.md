@@ -2,7 +2,7 @@
 
 미뤄둔 작업 모음. translate/MI50 관련 상세·완료분은 [translate-gpu-mi50.md](packages/scanlation-server/tools/translate-gpu-mi50.md), 설계는 [SCANLATION_DESIGN.md](SCANLATION_DESIGN.md).
 
-## 9060 XT compute ring 행 — 원인 미규명 (2026-11-19 갱신)
+## 9060 XT compute ring 행 — 커널 284에서 사라졌다 (원인 미규명, 2027-01-01 갱신)
 
 인식 llama-server가 간헐적으로 9060 XT의 컴퓨트 링을 wedge시킨다. 10일간(11-09~11-19) 유휴 뒤 기동 16회 중 5회 실패(~31%)이고,
 11-16a부터 유휴 뒤 기동 셋이 내리 실패했다.
@@ -209,12 +209,10 @@ HTTP 클라이언트일 뿐이라 다른 프로세스의 GPU 링을 wedge시킬 
   **팬 모듈.** `nct6687`은 DKMS에 올라 있다(`nct6687d/1`, 소스 `/usr/src/nct6687d-1`, 상류 `3e48610` 2026-11-15). 새 커널을 깔면 저절로 빌드된다. 284에서 `mi50-fan`이 `pwm4`를 찾았고 `fan_control_watchdog`은 0(꺼짐)이다. 233 트리에는 손으로 빌드한 옛 모듈(`extra/nct6687.ko`)이 남아 있지만, `dkms.service`가 켜져 있어서 233으로 부팅하면 새 소스로 빌드해 갈아 끼운다.
   **되돌리기.** `grubby --set-default /boot/vmlinuz-6.12.0-233.el10.x86_64` 뒤 재부팅한다. 남은 커널은 218·233·284다.
   감시 유닛 정규식은 253 이후 커널이 로그에서 뺀 `amdgpu: ` 접두를 선택으로 받는다([감시 유닛](deploy/llama.cpp-PaddleOCR-VL-For-Manga-watchdog.service.example), 2026-10-08 서버 반영).
-- [ ] **284의 효과 확인** — 자연 관찰로 본다. 기준선은 233의 11월 빈도로, 11-02~11-21의 20일에 7건이다. 쓰는 양이 같다면 284에서 2주 동안 한 건도 없을 확률은 1% 아래다(포아송 근사, 사고가 몰려 나는 것은 무시). 273 이후의 변경대로라면 남더라도 모양이 바뀐다 — 두 번째 타임아웃에 링 내용을 다 취소하므로 긴 매달림 대신 곧바로 DeviceLost로 죽고, 타임아웃 간격이 10초에서 2초가 된다. 그래도 남으면 펌웨어 → DPM `high` → `GGML_VK_MAX_NODES_PER_SUBMIT` 제거 순으로 하나씩, 끝으로 ELRepo `kernel-ml` 7.2.
+- [x] ~~**284의 효과 확인**~~ **멈춤이 사라졌다 (2027-01-01)** — 자연 관찰로 봤다. 기준선은 233의 11월 빈도로, 11-02~11-21의 20일에 7건이다. 쓰는 양이 같다면 284에서 2주 동안 한 건도 없을 확률은 1% 아래다(포아송 근사, 사고가 몰려 나는 것은 무시). 273 이후의 변경대로라면 남더라도 모양이 바뀐다 — 두 번째 타임아웃에 링 내용을 다 취소하므로 긴 매달림 대신 곧바로 DeviceLost로 죽고, 타임아웃 간격이 10초에서 2초가 된다. 그래도 남으면 펌웨어 → DPM `high` → `GGML_VK_MAX_NODES_PER_SUBMIT` 제거 순으로 하나씩, 끝으로 ELRepo `kernel-ml` 7.2.
   2026-10-08 21:34~23:11은 `amdgpu.runpm=1`로 돌아 9060 XT가 BOCO 대신 BACO로 잤다 — 이 구간의 기동은 통계에서 뺀다.
   **쓴 양으로 센다.** 날짜만 세면 쓰지 않은 날도 「없었다」에 들어간다. 233 구간(11-02~11-21 16:46)에는 인식한 크롭이 2,302장이고 사고가 7건이다 — 330장에 한 건꼴이다. 같은 빈도라면 크롭 1,500장 동안 한 건도 없을 확률이 1%다. 크롭은 `journalctl -u llama.cpp-PaddleOCR-VL-For-Manga.service --since "2026-11-21 16:46" | grep -c 'prompt eval time'`, 사고는 `journalctl -k --since "2026-11-21 16:46" | grep -E 'ring comp_.* timeout'`으로 센다(커널 로그는 재부팅하면 `-b -1`로 앞 부팅을 본다). 사고는 세션 첫 제출로 몰리므로 기동 횟수(`grep -c Started`)도 함께 본다 — 233 구간은 36회다.
-  **2026-11-26 중간 점검 — 0건, 아직 아무것도 말하지 않는다.** 284에서 닷새 동안 크롭 169장, 기동 9회였다. 233 빈도대로면 169장에서 0건일 확률이 60%쯤이다.
-  **2026-12-07 중간 점검 — 0건, 아직 아무것도 말하지 않는다.** 커널은 여전히 284이고 부팅 한 번(11-21 16:46~)이 이어졌다. 열엿새 동안 크롭 628장, 기동 27회였다. 233 빈도대로면 628장에서 0건일 확률이 15%쯤이다(기대 1.9건). 1,500장 기준의 42%다.
-  **2026-12-12 중간 점검 — 0건, 아직 판정하지 않는다.** 커널은 여전히 284이고 같은 부팅(11-21 16:46~)이 이어졌다. 21일 동안 크롭 724장, 기동 31회였고, 커널 링 타임아웃과 `DeviceLost`는 둘 다 0건이다. 233 빈도대로면 724장에서 0건일 확률이 11%쯤이다(기대 2.2건). 1,500장 기준의 48%다.
+  **판정 — 284에서 0건이다.** 2026-11-21 16:46부터 2027-01-01 11:00까지 같은 부팅에서 크롭 4,332장, 기동 85회였고, 커널 링 타임아웃과 `DeviceLost`가 하나도 없다. 233 빈도대로면 13건이 났을 양이다. 다시 나면 위의 차례(펌웨어 → DPM `high` → `GGML_VK_MAX_NODES_PER_SUBMIT` 제거)로 간다.
 - [x] ~~**매달림 감지.**~~ **배포 (2026-09-24)** — [감시 유닛](deploy/llama.cpp-PaddleOCR-VL-For-Manga-watchdog.service.example)이
   이 카드의 `ring comp_.* timeout` 첫 줄에서 llama-server를 SIGKILL하고 `Restart=on-failure`(30초)에 넘긴다.
   이 카드의 timeout은 지금까지 전부 행이라 횟수를 세지 않는다. 목적은 복구가 아니라 **단축**이다(13분 반 → 1분 안팎).
@@ -284,9 +282,7 @@ ollama처럼 /admin에서 여러 모델을 오가고 싶어지면 [llama-swap](h
 
 잰 결과는 [translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「실제로 번역한 쪽에서는」과 「무엇이 틀리나」에 있다. 이름표는 만들지 않는다 — 번역하는 것이 대부분 게임 만화라 작품마다 표가 있어야 한다. 한국어 프롬프트는 이름표 없이는 이득이 뚜렷하지 않고, 그것이 줄이는 존댓말 오류도 실제로는 1%쯤이라 넣지 않았다.
 
-- [ ] recognizer를 YomiFrame v2로 바꾼다. 유닛의 `-m`·`--mmproj`와 `SCANLATION_RECOGNIZE_PROMPT`를 함께 바꾼다. 9060 XT에서 멈추지 않는지와 속도를 본다. 견준 결과는 [BENCHMARKS.md](BENCHMARKS.md) 2절에 있다.
-- [ ] translator에 쪽 그림을 함께 보내고 모델을 만화용 Gemma 4로 바꾼다. 플러그인이 쪽 그림을 받아야 하고 `SCANLATION_HTTP_TIMEOUT`을 20으로 올린다. 그림 없이 모델만 바꾸면 나아지지 않는다. 결과는 [translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「새 모델 열과 쪽 그림을 견줬다」에 있다.
-- [ ] 노이즈가 많은 원고 몇 쪽에서 detector의 `conf`를 0.4로 낮춘 것과 `detector-v4-s_int8.onnx`를 본다. 깨끗한 원고에서는 둘 다 말풍선 밖 작은 글을 더 잡는다([BENCHMARKS.md](BENCHMARKS.md) 1절).
+- [ ] detector를 `detector-v4-s_int8.onnx`(`conf=0.3`)로 바꾼다 — 새 플러그인으로 만들고 지금 것은 둔다. 글자 자리를 779곳 가운데 675곳 대신 752곳 찾고 6배 빠르다([BENCHMARKS.md](BENCHMARKS.md) 1절). 효과음과 혼잣말까지 번역돼 쪽마다 글이 한 개쯤 늘어난다.
 
 ## 번역 문맥 — 탭 제목은 넘기지 않는다
 
