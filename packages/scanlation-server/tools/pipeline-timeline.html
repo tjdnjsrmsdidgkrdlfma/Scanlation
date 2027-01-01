@@ -3,18 +3,18 @@
 <title>만화 한 쪽이 번역되기까지</title>
 <style>
 :root{color-scheme:light;--bg:#eef0f4;--card:#fff;--band:#f5f6f9;--ink:#15171c;--mute:#626875;--grid:#e3e6ec;--wait:#b3b9c5;--line:#dfe3ea;
---det:#8b92a1;--rec:#257de0;--rec2:#4b9bf5;--enc:#f47230;--enc2:#ff935a;--read:#a5e2d5;--read2:#b9ebe0;--write:#00b08d;--write2:#2bcba9;--on-rec:#fff;--on-read:#0b3a31;--on-write:#04211b}
+--det:#f2a600;--det2:#ffc23d;--rec:#257de0;--rec2:#4f9df8;--enc:#ee6fa3;--enc2:#ff9cc2;--read:#6a4ce2;--read2:#8d73f5;--write:#00b08d;--write2:#2fd0ae;--on-rec:#fff;--on-enc:#3a0a1f;--on-read:#fff;--on-write:#04211b}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d0e12;--card:#15171d;--band:#1c1f27;--ink:#eef0f5;--mute:#979eac;--grid:#2a2e39;--wait:#596072;--line:#2a2e39;
---det:#8b92a1;--rec:#2f86ea;--rec2:#55a5fb;--enc:#ea6a28;--enc2:#ff8d52;--read:#155e54;--read2:#1b7062;--write:#00a888;--write2:#25c9a7;--on-rec:#06121f;--on-read:#c9f7ec;--on-write:#03201a}}
+--det:#d99a12;--det2:#f5bd45;--rec:#338ced;--rec2:#62b0ff;--enc:#e24d8b;--enc2:#ff7db1;--read:#8a76ee;--read2:#ad9dff;--write:#00a888;--write2:#2fd3b1;--on-rec:#06121f;--on-enc:#1f0410;--on-read:#0e0824;--on-write:#03201a}}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.6 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;word-break:keep-all}
 main{max-width:1100px;margin:0 auto;padding:44px 22px 64px}h1{font-size:34px;font-weight:800;line-height:1.25;letter-spacing:-.02em;margin:0}h2{font-size:21px;font-weight:800;letter-spacing:-.01em;margin:0}p{margin:0}.mute{color:var(--mute)}
 .legend{display:flex;flex-wrap:wrap;gap:10px 34px;margin-top:22px;font-size:14.5px}.legend div{display:flex;align-items:center;gap:14px}.legend b{font-size:13px;color:var(--mute)}.legend span{display:flex;align-items:center;gap:7px}.legend i{width:22px;height:12px;border-radius:4px}
 .card{background:var(--card);border-radius:16px;padding:26px 28px 22px;margin-top:22px}.card>header{display:flex;align-items:flex-end;gap:20px;justify-content:space-between}.big{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:tabular-nums}.big small{font-size:18px;font-weight:700;margin-left:2px}
 .chart{margin-top:16px}.chart svg{display:block;width:100%;overflow:visible;touch-action:pan-y}.chart text{fill:var(--ink);font-size:12.5px}.chart .m{fill:var(--mute)}.chart .halo{paint-order:stroke;stroke:var(--band);stroke-width:5px;stroke-linejoin:round;font-size:11.5px}
 .seg{outline:none}.seg text{font-weight:700;pointer-events:none}.seg rect{transition:filter .12s}.seg:hover rect,.seg:focus-visible rect{filter:brightness(1.12)}.seg:focus-visible rect{stroke:var(--ink);stroke-width:2}
-.det{background:var(--det)}.rec{background:linear-gradient(90deg,var(--rec),var(--rec2))}.enc{background:linear-gradient(90deg,var(--enc),var(--enc2))}.img,.txt,.both{background:linear-gradient(90deg,var(--read),var(--read2))}.write{background:linear-gradient(90deg,var(--write),var(--write2))}
+.det{background:linear-gradient(90deg,var(--det),var(--det2))}.rec{background:linear-gradient(90deg,var(--rec),var(--rec2))}.enc{background:linear-gradient(90deg,var(--enc),var(--enc2))}.img,.txt,.both{background:linear-gradient(90deg,var(--read),var(--read2))}.write{background:linear-gradient(90deg,var(--write),var(--write2))}
 .rigs{display:grid;grid-template-columns:3fr 5fr 4fr;gap:10px;margin-top:20px}.rig{background:var(--band);border-radius:12px;padding:12px 14px 12px 16px;display:flex;align-items:center;gap:14px}.rig strong{font-size:15.5px;display:block;line-height:1.35}.rig small{font-size:12.5px;color:var(--mute);display:block;line-height:1.45}.slots{display:flex;gap:6px;margin-left:auto}
-.slot{width:76px;height:52px;border-radius:9px;box-shadow:inset 0 0 0 1.5px var(--grid);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.3;color:var(--mute)}.slot b{font-size:15.5px;line-height:1.25}.slot.on{box-shadow:none;color:var(--on-write)}.slot.rec{color:var(--on-rec)}.slot.img,.slot.txt,.slot.both{color:var(--on-read)}
+.slot{width:76px;height:52px;border-radius:9px;box-shadow:inset 0 0 0 1.5px var(--grid);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;line-height:1.3;color:var(--mute)}.slot b{font-size:15.5px;line-height:1.25}.slot.on{box-shadow:none;color:var(--on-write)}.slot.rec{color:var(--on-rec)}.slot.enc{color:var(--on-enc)}.slot.img,.slot.txt,.slot.both{color:var(--on-read)}
 .ctl{display:flex;align-items:center;gap:16px;margin-top:12px}button{font:inherit;font-size:15px;font-weight:700;color:var(--card);background:var(--ink);border:0;border-radius:99px;padding:7px 20px;cursor:pointer;min-width:104px}button:hover{opacity:.86}button:focus-visible,input:focus-visible{outline:2px solid var(--rec);outline-offset:3px}.ctl input{flex:1;accent-color:var(--rec);min-width:80px}
 .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}.notes h4{margin:0 0 3px;font-size:15.5px}.notes p{font-size:14px;line-height:1.6;color:var(--mute)}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:8px 13px;border-radius:9px;font-size:13.5px;line-height:1.45;opacity:0;z-index:9;max-width:260px;transition:opacity .1s}#tip strong{display:block;font-size:17px}
@@ -30,7 +30,7 @@ details{margin:24px 6px 0}summary{cursor:pointer;color:var(--mute)}.scroll{overf
 <section class="card"><header><div><h2>여섯 쪽을 한꺼번에 보낼 때</h2><p class="mute">세로 점선은 앞 쪽이 비운 자리를 다음 쪽이 이어받는 곳이다.</p></div><div class="big">19.3<small>초</small></div></header>
 <div class="rigs" id="rigs"></div><div class="chart" id="six"></div>
 <div class="ctl"><button id="play">▶ 재생</button><input id="t" type="range" min="0" max="20" step="0.05" aria-label="시각"></div>
-<div class="notes"><div><h4>두 쪽씩 겹쳐 돈다</h4><p>글자 인식도 번역도 한 번에 두 쪽이다. 1쪽 인식이 끝나면 3쪽 인식이, 1쪽 번역이 끝나면 3쪽 번역이 그 자리에 들어간다.</p></div><div><h4>번역이 병목이다</h4><p>글자 인식은 8.4초면 여섯 쪽이 다 끝난다. 3쪽부터는 일본어를 다 읽고도 앞 쪽 번역이 끝나길 기다린다.</p></div><div><h4>그림을 미리 넘기는 것은 1·2쪽만</h4><p>글자를 인식하는 동안 MI50에 빈자리가 있어야 그림을 먼저 넘긴다. 3쪽부터는 번역 차례가 온 뒤에 바꿔 넘긴다.</p></div></div></section>
+<div class="notes"><div><h4>두 쪽씩 겹쳐 돈다</h4><p>글자 인식도 번역도 한 번에 두 쪽이다. 1쪽 인식이 끝나면 3쪽 인식이, 1쪽 번역이 끝나면 3쪽 번역이 그 자리에 들어간다.</p></div><div><h4>번역이 병목이다</h4><p>글자 인식은 8.4초면 여섯 쪽이 다 끝난다. 3쪽부터는 일본어를 다 읽고도 앞 쪽 번역이 끝나길 기다린다.</p></div><div><h4>그림을 미리 넘기는 것은 1·2쪽만</h4><p>MI50은 그림을 받아 읽는 동안 다른 쪽 쓰기를 멈춘다. 3쪽부터는 앞 쪽을 쓰는 중이라, 미리 넘기면 앞 쪽이 그만큼 늦어진다.</p></div></div></section>
 
 <details><summary>숫자로 보기</summary><div class="scroll"><table id="tab"></table></div></details>
 </main><div id="tip" role="status"></div>
@@ -46,15 +46,15 @@ function tipOn(e,el,q,who){const[k,a,b,d]=q;tip.replaceChildren(E("strong","",f(
 // who takes over whose place: a device runs as many pages at once as it has slots
 function lanes(P,d,n){const end=Array(n).fill(0),last=Array(n).fill(-1),slot=[],from=[];P.map((p,i)=>{const s=main(p,d);return s.length?{i,a:s[0][1],b:Math.max(...s.map(q=>q[2]))}:null}).filter(Boolean).sort((x,y)=>x.a-y.a).forEach(({i,a,b})=>{let l=end.findIndex(e=>e==0);if(l<0)l=end.indexOf(Math.min(...end));from[i]=last[l];slot[i]=l;end[l]=b;last[l]=i});return{slot,from}}
 function chart(host,P,M,step,o){host.replaceChildren();
-const W=host.clientWidth,small=W<640,multi=P.length>1,pad=11,gap=8,L=multi?(small?92:140):(small?62:78),R=small?54:58,top=o.cursor?32:4,H=o.H,he=Math.round(H*.46),hc=Math.round(H*.6);
-const T={det:[0,hc],rec:[hc+5,H],enc:[hc+H+8,he],mi:[hc+H+he+14,H]},B=pad*2+T.mi[0]+H,X=t=>L+t/M*(W-L-R),Y0=i=>top+i*(B+gap),tr=k=>T[k]||T.mi,Y=(i,k)=>Y0(i)+pad+tr(k)[0],C=(i,k)=>Y(i,k)+tr(k)[1]/2,h=Y0(P.length)-gap+26,id=host.id;
+const W=host.clientWidth,small=W<640,multi=P.length>1,pad=11,gap=8,L=multi?(small?92:140):(small?62:78),R=small?54:58,top=o.cursor?32:4,H=o.H,g=4;
+const T={det:[0,H],rec:[H+g,H],enc:[2*(H+g),H],mi:[3*(H+g),H]},B=pad*2+T.mi[0]+H,X=t=>L+t/M*(W-L-R),Y0=i=>top+i*(B+gap),tr=k=>T[k]||T.mi,Y=(i,k)=>Y0(i)+pad+tr(k)[0],C=(i,k)=>Y(i,k)+tr(k)[1]/2,h=Y0(P.length)-gap+26,id=host.id;
 const s=S(host,"svg",{width:W,height:h,viewBox:`0 0 ${W} ${h}`}),defs=S(s,"defs",{});
-["rec","enc","read","write"].forEach(k=>{const l=S(defs,"linearGradient",{id:`${id}-${k}`});S(l,"stop",{offset:0,style:`stop-color:var(--${k})`});S(l,"stop",{offset:1,style:`stop-color:var(--${k}2)`})});
+["det","rec","enc","read","write"].forEach(k=>{const l=S(defs,"linearGradient",{id:`${id}-${k}`});S(l,"stop",{offset:0,style:`stop-color:var(--${k})`});S(l,"stop",{offset:1,style:`stop-color:var(--${k}2)`})});
 const clip=S(S(defs,"clipPath",{id:id+"-clip"}),"rect",{x:0,y:0,width:W,height:h});
 P.forEach((p,i)=>S(s,"rect",{x:0,y:Y0(i),width:W,height:B,rx:11,style:"fill:var(--band)"}));
 for(let x=0;x<=M+1e-6;x+=step){P.forEach((p,i)=>S(s,"path",{d:`M${X(x)} ${Y0(i)}v${B}`,style:"stroke:var(--grid)"}));S(s,"text",{x:X(x),y:h-5,"text-anchor":"middle",class:"m"},x+(x+step>M?"초":""))}
 P.forEach((p,i)=>{if(multi){S(s,"text",{x:small?10:18,y:Y0(i)+B/2+(small?6:0),style:`font-size:${small?15:19}px;font-weight:800`},i+1+"쪽");if(!small)S(s,"text",{x:18,y:Y0(i)+B/2+19,class:"m",style:"font-size:12px"},`글 ${p.texts}개`)}
-[["CPU",C(i,"det")],["9060 XT",C(i,"rec")],["MI50",C(i,"mi")]].forEach(([d,y])=>S(s,"text",{x:L-11,y:y+4.5,"text-anchor":"end",class:"m",style:`font-size:${small?10.5:12.5}px`},d))});
+[["CPU",C(i,"det")],["9060 XT",(C(i,"rec")+C(i,"enc"))/2],["MI50",C(i,"mi")]].forEach(([d,y])=>S(s,"text",{x:L-11,y:y+4.5,"text-anchor":"end",class:"m",style:`font-size:${small?10.5:12.5}px`},d))});
 const ghost=S(s,"g",{}),live=S(s,"g",{"clip-path":`url(#${id}-clip)`});
 const paint=(G,real)=>{const ends=[],dot=(x,y,c)=>S(G,"circle",{cx:x,cy:y,r:3.6,style:`fill:var(--band);stroke:var(--${c});stroke-width:2.4`});
 const link=(x,y,x2,y2,c)=>{const r=Math.min(8,x2-x);S(G,"path",{d:r>3?`M${x} ${y}V${y2-r}q0 ${r} ${r} ${r}H${x2}`:`M${x} ${y}V${y2}`,style:`fill:none;stroke:var(--${c});stroke-width:2.4;stroke-linecap:round;stroke-dasharray:.1 6`});ends.push([x,y,c],[r>3?x2:x,y2,c])};
@@ -62,9 +62,9 @@ if(multi){P.forEach((p,i)=>["rec","mi"].forEach(k=>{const ready=seg(p,k=="rec"?"
 [["9060 XT","rec","rec"],["MI50","mi","write"]].forEach(([d,k,c])=>lanes(P,d,2).from.forEach((j,i)=>{if(j>=0)link(X(Math.max(...main(P[j],d).map(q=>q[2]))),C(j,k),X(main(P[i],d)[0][1]),C(i,k),c)}))}
 else{const[r,t,n,m]=["rec","txt","enc","img"].map(k=>seg(P[0],k));link(X(r[2]),C(0,"rec"),X(t[1]),C(0,"mi"),"rec");if(n&&m)link(X(n[2]),C(0,"enc"),X(m[1]),C(0,"mi"),"enc");if(real)S(G,"text",{x:X(r[2])+13,y:C(0,"rec")+4.5,class:"m"},"읽은 일본어를 넘긴다")}
 P.forEach((p,i)=>{const who=multi?`${i+1}쪽 `:"";p.seg.forEach(q=>{const[k,a,b]=q,w=Math.max(5,X(b)-X(a)-2),hh=tr(k)[1],y=Y(i,k),g=S(G,"g",{class:"seg"});
-S(g,"rect",{x:X(a),y,width:w,height:hh,rx:Math.min(6,hh/2,w/2),style:`fill:${k=="det"?"var(--det)":`url(#${id}-${HUE[k]})`}`});
-if(k=="enc"){if(!(small&&multi))S(g,"text",{x:X(a)+w+(multi?6:12),y:y+hh/2+4,class:"m halo",style:"font-weight:400"},`${N[k]} ${f(b-a)}`)}
-else if(k!="det"){const t=S(g,"text",{x:X(a)+9,y:y+hh/2+4.5,style:`fill:var(--on-${HUE[k]})`},"");for(const l of[`${N[k]} ${f(b-a)}`,N[k],f(b-a),""]){t.textContent=l;if(!l||t.getComputedTextLength()<=w-15)break}}
+S(g,"rect",{x:X(a),y,width:w,height:hh,rx:Math.min(6,hh/2,w/2),style:`fill:url(#${id}-${HUE[k]})`});
+if(k=="enc"){if(!(small&&multi))S(g,"text",{x:X(a)+w+(multi?7:12),y:y+hh/2+4,class:"m halo",style:"font-weight:400"},`${N[k]} ${f(b-a)}`)}
+else if(k!="det"){const t=S(g,"text",{x:X(a)+8,y:y+hh/2+4.3,style:`fill:var(--on-${HUE[k]})`},"");for(const l of[`${N[k]} ${f(b-a)}`,N[k],"읽기",f(b-a),""]){if(l=="읽기"&&HUE[k]!="read")continue;t.textContent=l;if(!l||t.getComputedTextLength()<=w-13)break}}
 if(real){g.setAttribute("tabindex",0);g.setAttribute("aria-label",`${who}${N[k]} ${f(b-a)}`);for(const v of["pointermove","focus"])g.addEventListener(v,e=>tipOn(e,g,q,who));for(const v of["pointerleave","blur"])g.addEventListener(v,()=>tip.style.opacity=0)}})});
 ends.forEach(e=>dot(...e));P.forEach((p,i)=>S(G,"text",{x:X(p.end)+11,y:C(i,"mi")+5.5,style:"font-size:15px;font-weight:800"},f(p.end)))};
 paint(ghost,false);paint(live,true);ghost.style.cssText="opacity:0;pointer-events:none";
@@ -77,7 +77,7 @@ const SL=[1,2,2],LN=DEVS.map((d,j)=>lanes(D.six,d,SL[j])),T6=Math.max(...D.six.m
 const rig=DEVS.map((d,j)=>{let busy=0,c=0;D.six.flatMap(p=>p.seg.filter(q=>q[3]==d)).sort((x,y)=>x[1]-y[1]).forEach(([,a,b])=>{if(b>c){busy+=b-Math.max(a,c);c=b}});
 const r=E("div","rig"),l=E("div");l.append(E("strong","",d),E("small","",j==1?"글자 둘, 그림 하나씩":j?"두 쪽씩":"한 쪽씩"),E("small","",`${Math.round(busy/T6*100)}% 일함`));const s=E("div","slots"),b=Array.from({length:SL[j]+(j==1)},()=>{const x=E("div","slot");s.append(x);return x});r.append(l,s);$("rigs").append(r);return b});
 function at(t){now=t;move(t);$("t").value=t;DEVS.forEach((d,j)=>rig[j].forEach((b,l)=>{let hit=null;D.six.forEach((p,i)=>p.seg.forEach(q=>{if(q[3]==d&&(q[0]=="enc"?l==2:LN[j].slot[i]==l)&&q[1]<=t&&t<q[2])hit=[i,q[0]]}));b.className="slot"+(hit?" on "+hit[1]:"");b.replaceChildren(...hit?[E("b","",`${hit[0]+1}쪽`),E("span","",SLOT[hit[1]])]:[E("span","",j==1&&l==2?"그림 자리":"빈자리")])}))}
-function draw(){chart($("one"),D.one,6,1,{H:32});move=chart($("six"),D.six,M6,2,{H:26,cursor:at});at(now)}
+function draw(){chart($("one"),D.one,6,1,{H:28});move=chart($("six"),D.six,M6,2,{H:21,cursor:at});at(now)}
 function stop(){cancelAnimationFrame(raf);raf=0;$("play").textContent="▶ 재생"}
 $("play").onclick=()=>{if(raf)return stop();if(!cut||now>=M6-.3)now=0;cut=true;$("play").textContent="❚❚ 멈춤";let p=performance.now();const go=q=>{const t=Math.min(M6,now+(q-p)/1000*2.5);p=q;if(t>=T6+.2){stop();cut=false;at(T6);return}at(t);raf=requestAnimationFrame(go)};raf=requestAnimationFrame(go)};
 $("t").oninput=e=>{stop();cut=true;at(+e.target.value);if(now>=T6){cut=false;at(now)}};

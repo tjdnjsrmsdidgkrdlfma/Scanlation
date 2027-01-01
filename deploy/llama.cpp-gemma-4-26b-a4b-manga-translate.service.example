@@ -13,8 +13,9 @@ After=llama.cpp-gemma-4-26B-A4B.service
 # anything that hides a render node (InaccessiblePaths=) renumbers the survivors.
 Environment="GGML_VK_VISIBLE_DEVICES=1,2"
 # --device keeps the model, and the draft model that follows it, on the MI50. --mmproj-device
-# puts the vision encoder alone on the 9060 XT: a page image is read in half the time, and the
-# MI50 is left to write. That card still reaches D3cold with the encoder loaded. It is the one
+# puts the vision encoder alone on the 9060 XT: a page image is read in half the time. The other
+# slots stop writing while it runs, on either card, so faster is all it buys.
+# That card still reaches D3cold with the encoder loaded. It is the one
 # exception to "one compute process on the 9060 XT" -- README.md, 9060 XT section.
 # llama.cpp-next is a newer build of the same tree (b12974 against b10615): with a page image
 # in every request it finishes eight pages in 31s where the older one takes 41s.
