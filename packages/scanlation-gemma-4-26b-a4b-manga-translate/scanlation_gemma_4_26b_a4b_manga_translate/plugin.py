@@ -26,10 +26,11 @@ _PAGE = "page_image_url"
 
 
 def page_translate_http_timeout() -> float:
-    """Per-request budget (seconds) — SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT (default 20).
-    Longer than a text-only translation's: the image is read first, and pages sent
-    together wait on each other for it."""
-    return float(os.getenv("SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT", "20"))
+    """Per-request budget (seconds) — SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT (default 60).
+    Far longer than a text-only translation's: pages sent together wait on each other for
+    the image (30s was measured with four in flight), and giving up early costs more than
+    waiting — the per-text fallback reads the whole image again for every text."""
+    return float(os.getenv("SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT", "60"))
 
 
 def _data_url(page: Image.Image, max_side: int) -> str:

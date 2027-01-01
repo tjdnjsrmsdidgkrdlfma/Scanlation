@@ -268,13 +268,13 @@ llama.cpp 쪽이 **per-crop ~2.2x 빠르고 VRAM은 ~1/4**이다(모델 사본�
 | `SCANLATION_COMIC_TEXT_AND_BUBBLE_DETECTOR_MODEL` | — | RT-DETR transformers 스냅샷 **디렉터리** 명시 경로(미설정 시 `models/comic-text-and-bubble-detector/`, `install()`이 HF 레포에서 다운로드) |
 | `OLLAMA_ENDPOINT` | `…:11434/api` | ollama 백엔드 주소 (모델은 `/admin`) |
 | `LLAMACPP_ENDPOINT` | `…:8080` | llama.cpp/OpenAI **번역** 백엔드 주소 (모델은 `/admin`) |
-| `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT` | `20` | `gemma-4-26b-a4b-manga-translate`의 요청당 HTTP 타임아웃(초). 그림을 먼저 읽고, 함께 보낸 쪽끼리 기다리므로 글만 보내는 번역기의 `SCANLATION_HTTP_TIMEOUT`(10)보다 길다 |
+| `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT` | `60` | `gemma-4-26b-a4b-manga-translate`의 요청당 HTTP 타임아웃(초). 글만 보내는 번역기의 `SCANLATION_HTTP_TIMEOUT`(10)보다 훨씬 길다 — 함께 보낸 쪽끼리 그림 읽기를 기다리고, 넘기면 글마다 그림을 다시 읽어 더 늦어진다 |
 | `LLAMACPP_RECOGNIZE_ENDPOINT` | `…:8090` | llama.cpp/OpenAI **인식**(vision) 백엔드 주소 — 번역용과 별도 인스턴스 |
 | `LLAMACPP_YOMIFRAME_ENDPOINT` | `…:8092` | `PaddleOCR-VL-1.8-manga-yomiframe-v2`를 문 llama-server 주소 |
 | `SCANLATION_RECOGNIZE_HTTP_TIMEOUT` | `120` | 두 인식 백엔드의 crop당 HTTP 타임아웃(초). 번역용 `SCANLATION_HTTP_TIMEOUT`(10)보다 훨씬 길다 — 첫 호출이 서버의 모델 로드까지 흡수 |
 | `LLAMACPP_RECOGNIZE_MODEL` | (빈 값) | `llama.cpp` 인식 백엔드에 보낼 모델 id. 빈 값이면 요청에서 아예 뺀다 — llama-server는 `-hf`로 올린 모델 하나만 서비스하며 이 필드를 무시한다. 다른 OpenAI 호환 서버(vLLM 등)를 쓸 때만 필요 |
 | `SCANLATION_RECOGNIZE_PROMPT` | `OCR:` | `llama.cpp` 인식기가 크롭과 함께 보낼 지시문. 서버가 문 모델이 학습된 값이라 모델을 바꿀 때만 함께 바꾼다 |
-| `SCANLATION_RECOGNIZE_MAX_TOKENS` | `1024` | 두 인식 백엔드의 크롭당 생성 토큰 상한 — 폭주 브레이크 |
+| `SCANLATION_RECOGNIZE_MAX_TOKENS` | `1024`, YomiFrame v2는 `256` | 크롭당 생성 토큰 상한 — 폭주 브레이크. 정하면 두 인식 백엔드에 함께 걸린다 |
 | `SCANLATION_RECOGNIZE_TEMPERATURE` | `0` | 인식 디코드 온도. 0 = greedy, 인식은 픽셀을 한 가지로 결정적으로 읽어야 한다 |
 
 > 모델 태그는 이제 env가 아니라 **`/admin` 엔진 옵션의 드롭다운**에서만 정합니다(백엔드에 설치된 모델을 조회). `state.json`에 영속.

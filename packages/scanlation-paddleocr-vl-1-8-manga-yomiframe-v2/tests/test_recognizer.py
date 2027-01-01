@@ -38,7 +38,7 @@ def test_builds_vision_request_with_the_trained_prompt():
     assert _recognize(rec, 100, 50) == "こんにちは"  # content trimmed
     b = rec._captured
     assert b["_path"] == "/v1/chat/completions"
-    assert b["temperature"] == 0 and b["max_tokens"] == 1024 and b["stream"] is False
+    assert b["temperature"] == 0 and b["max_tokens"] == 256 and b["stream"] is False
     image_part, text_part = b["messages"][0]["content"]
     assert image_part["image_url"]["url"].startswith("data:image/png;base64,")
     assert text_part["text"] == PROMPT

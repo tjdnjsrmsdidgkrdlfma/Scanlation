@@ -36,9 +36,10 @@ def recognize_http_timeout() -> float:
 
 
 def recognize_max_tokens() -> int:
-    """Output-token ceiling per crop — SCANLATION_RECOGNIZE_MAX_TOKENS (default 1024).
-    A runaway brake on generation, not a quality knob."""
-    return int(os.getenv("SCANLATION_RECOGNIZE_MAX_TOKENS", "1024"))
+    """Output-token ceiling per crop — SCANLATION_RECOGNIZE_MAX_TOKENS (default 256, the
+    model card's figure). A runaway brake: a drawn-out あああ can repeat until it is hit.
+    Real crops stay under 50 tokens."""
+    return int(os.getenv("SCANLATION_RECOGNIZE_MAX_TOKENS", "256"))
 
 
 class PaddleOcrVlMangaYomiframeRecognizer(HttpEngineBase):

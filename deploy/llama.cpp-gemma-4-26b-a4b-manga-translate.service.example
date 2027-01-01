@@ -12,9 +12,11 @@ After=llama.cpp-gemma-4-26B-A4B.service
 # way: --device leaves the vision encoder (mtmd) free to pick another card, and
 # anything that hides a render node (InaccessiblePaths=) renumbers the survivors.
 Environment="GGML_VK_VISIBLE_DEVICES=1"
+# llama.cpp-next is a newer build of the same tree (b12974 against b10615): with a page image
+# in every request it finishes eight pages in 31s where the older one takes 41s.
 # --mmproj is the vision encoder: without it the page image in each request is refused.
 # It is the stock Gemma 4 one; the fine-tune did not change it.
-ExecStart=/opt/llama/llama.cpp/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080
+ExecStart=/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080
 Restart=on-failure
 
 [Install]
