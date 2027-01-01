@@ -23,6 +23,14 @@ def test_get_settings_shape():
     assert "device" in det["dummy"] and det["dummy"]["default_device"] == "cpu"
 
 
+def test_class_meta_offers_a_device_only_when_there_is_a_choice():
+    from app.engine_meta import class_meta
+    from scanlation_sdk.local_engine import LocalModelEngineBase
+
+    assert class_meta(LocalModelEngineBase, "x")["uses_device"] is True
+    assert class_meta(type("CpuOnly", (LocalModelEngineBase,), {"CPU_ONLY": True}), "x")["uses_device"] is False
+
+
 def test_get_settings_merges_catalog():
     """Installable-but-not-installed engines are merged in from the catalog so the
     admin can install them; every entry carries the installed_package flag."""
@@ -217,6 +225,7 @@ def test_client_config_model_idle_unload_minutes():
 
 TESTS = [
     test_get_settings_shape,
+    test_class_meta_offers_a_device_only_when_there_is_a_choice,
     test_get_settings_merges_catalog,
     test_get_engine_models_shape,
     test_set_options_persists_and_clears,

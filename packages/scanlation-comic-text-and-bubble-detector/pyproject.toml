@@ -5,20 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "scanlation-comic-text-and-bubble-detector"
 version = "0.1.0"
-description = "RT-DETRv2 comic/manga text-region detector plugin for the Scanlation server."
+description = "ogkalu/comic-text-and-bubble-detector (v4-s, ONNX) text-region detector plugin for the Scanlation server."
 requires-python = ">=3.11"
 dependencies = [
     "scanlation-sdk>=0.1.0",
-    # <5.13 is a shared-env cap: manga-ocr can't load on 5.13 (see its pyproject),
-    # and this plugin shares the /plugins transformers with it, so a reinstall here
-    # must not pull transformers past 5.12.x. RT-DETR works fine on 5.12.x.
-    "transformers>=4.45,<5.13",
-    "torch",
-    # RT-DETR's AutoImageProcessor requires the torchvision backend; without it
-    # load() dies with ImportError on a clean install (the CPU plugins volume had
-    # only torch). Unpinned like torch so pip resolves a matching pair (CPU wheel
-    # via the catalog's --extra-index-url).
-    "torchvision",
+    "onnxruntime",
+    "numpy",
     "huggingface_hub",
     "pillow",
 ]

@@ -1,1 +1,1 @@
-"""scanlation-comic-text-and-bubble-detector — RT-DETRv2 (ogkalu/comic-text-and-bubble-detector) detector plugin."""
+"""scanlation-comic-text-and-bubble-detector — ogkalu/comic-text-and-bubble-detector (v4-s, ONNX) detector plugin."""

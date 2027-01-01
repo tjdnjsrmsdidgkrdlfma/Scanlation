@@ -1,5 +1,5 @@
-"""LocalModelEngineBase — shared lifecycle for engines whose weights live
-locally and load into torch (comic-text-and-bubble-detector/manga-ocr/PaddleOCR-VL-For-Manga).
+"""LocalModelEngineBase — shared lifecycle for engines whose weights live locally and
+load into this process (comic-text-and-bubble-detector/manga-ocr/PaddleOCR-VL-For-Manga).
 
 Centralizes what those engines genuinely duplicate: the load/install guards,
 the "install() downloads, load() never does" project rule, device selection,
@@ -73,6 +73,9 @@ class LocalModelEngineBase(EngineBase):
     # the code default, like an OPTION_SCHEMA option's `default`. Subclasses
     # override (PaddleOCR-VL-For-Manga -> "cuda"); cpu-viable engines keep "cpu".
     DEFAULT_DEVICE: str = "cpu"
+    # True for an engine whose runtime has no GPU build: load() ignores a device override
+    # and /admin offers no device to pick.
+    CPU_ONLY: bool = False
     # Per-engine device override injected by the registry from admin state;
     # None -> DEFAULT_DEVICE. Class default keeps super().__init__()-skipping
     # subclasses safe, same as _loaded.
@@ -107,7 +110,7 @@ class LocalModelEngineBase(EngineBase):
             return
         if not self.is_installed():
             raise RuntimeError(f"{self.name} weights not installed. {self.INSTALL_HINT}")
-        device = pick_device(self._device_override or self.DEFAULT_DEVICE)
+        device = "cpu" if self.CPU_ONLY else pick_device(self._device_override or self.DEFAULT_DEVICE)
         self._load(device)
         self._device = device
         self._loaded = True
@@ -117,4 +120,5 @@ class LocalModelEngineBase(EngineBase):
     def unload(self) -> None:
         self._unload()
         self._loaded = False
-        release_cuda_cache()
+        if not self.CPU_ONLY:
+            release_cuda_cache()

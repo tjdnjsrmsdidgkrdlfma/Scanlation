@@ -20,25 +20,25 @@ _CATALOG: dict[str, dict] = {
         "package": "scanlation-comic-text-and-bubble-detector",
         "display_name": "comic-text-and-bubble-detector",
         "roles": ["detector"],
-        "description": "RT-DETRv2 (ogkalu/comic-text-and-bubble-detector) comic/manga text & bubble detector. Runs on CPU. 172MB.",
-        # torch: the pip index is chosen at install time from the /admin backend
-        # setting (CPU wheel by default; GPU auto-picks CUDA/ROCm by vendor). See
-        # catalog() + plugins_install._torch_pip_args.
-        "torch": True,
+        "description": "ogkalu/comic-text-and-bubble-detector (v4-s, INT8 ONNX) comic/manga text & bubble detector. Runs on CPU. 11MB.",
+        "pip_args": [],
     },
     "manga-ocr": {
         "package": "scanlation-manga-ocr",
         "display_name": "Manga OCR",
         "roles": ["recognizer"],
         "description": "ViT-encoder/BERT-decoder Japanese OCR. Fast, solid accuracy. Runs on CPU. 400MB.",
-        "torch": True,   # torch index chosen at install time (see catalog / _torch_pip_args)
+        # torch: the pip index is chosen at install time from the /admin backend
+        # setting (CPU wheel by default; GPU auto-picks CUDA/ROCm by vendor). See
+        # catalog() + plugins_install._torch_pip_args.
+        "torch": True,
     },
     "PaddleOCR-VL-For-Manga": {
         "package": "scanlation-paddleocr-vl-for-manga",
         "display_name": "PaddleOCR-VL-For-Manga",
         "roles": ["recognizer"],
         "description": "PaddleOCR-VL manga fine-tune (0.9B VLM). Best accuracy. Needs a GPU. 1.8GB.",
-        "torch": True,   # torch index chosen at install time (see catalog / _torch_pip_args)
+        "torch": True,   # see manga-ocr
     },
     "PaddleOCR-VL-1.8-manga-yomiframe-v2": {
         "package": "scanlation-paddleocr-vl-1-8-manga-yomiframe-v2",

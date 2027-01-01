@@ -1,7 +1,7 @@
 """comic-text-and-bubble-detector test suite: ``python -m tests`` (from packages/scanlation-comic-text-and-bubble-detector/).
 
-test_comic_text_and_bubble_detector_postprocess (geometry) is model-free; test_comic_text_and_bubble_detector is a slow smoke
-that self-skips unless the transformers weights + torch are present. The device
+test_comic_text_and_bubble_detector_postprocess (geometry) and the decode tests are model-free;
+the smoke test self-skips unless onnxruntime and the weights are present. The device
 pick moved to the SDK (tested in the server's test_contracts).
 """
 from __future__ import annotations

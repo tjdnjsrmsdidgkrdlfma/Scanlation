@@ -236,6 +236,10 @@ def test_local_engine_device_override():
         e._device_override = "cpu"
         e.load()
         assert e.dev == "cpu"       # per-engine override wins
+        e.unload()
+        e.CPU_ONLY, e._device_override = True, "cuda"
+        e.load()
+        assert e.dev == "cpu"       # nothing to override
     finally:
         le.pick_device = orig
 
