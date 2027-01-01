@@ -1,0 +1,19 @@
+# Flags and their reasons: llama.cpp-PaddleOCR-VL-For-Manga.service.example.
+[Unit]
+Description=recognize llama-server (PaddleOCR-VL-1.8 manga YomiFrame v2, 9060 XT)
+StopWhenUnneeded=yes
+Wants=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2-watchdog.service
+# The other recognizer keeps the card for five minutes after its last request. Starting
+# this one stops it, and the other way round, so switching the recognizer in /admin does
+# not fail on a card that is still held. The After= makes the stop finish first.
+Conflicts=llama.cpp-PaddleOCR-VL-For-Manga.service
+After=llama.cpp-PaddleOCR-VL-For-Manga.service
+
+[Service]
+Environment="GGML_VK_VISIBLE_DEVICES=2"
+Environment="GGML_VK_MAX_NODES_PER_SUBMIT=8"
+ExecStart=/opt/llama/llama.cpp/build-vulkan/bin/llama-server --alias PaddleOCR-VL-1.8-manga-yomiframe-v2 -m /opt/models/gguf/paddleocr-vl/PaddleOCR-VL-1.8-manga-yomiframe-v2-Q8_0.gguf --mmproj /opt/models/gguf/paddleocr-vl/PaddleOCR-VL-1.8-manga-yomiframe-v2-mmproj.gguf -ngl 99 -c 8192 --parallel 4 --temp 0 --host 127.0.0.1 --port 8093
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 120); do curl -sf -o /dev/null http://127.0.0.1:8093/health && exit 0; sleep 1; done; exit 1'
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=15

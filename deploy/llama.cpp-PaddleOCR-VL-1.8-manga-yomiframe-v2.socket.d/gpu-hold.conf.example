@@ -1,0 +1,4 @@
+# Reasons: llama.cpp-PaddleOCR-VL-For-Manga.socket.d/gpu-hold.conf.example.
+[Socket]
+FlushPending=yes
+TriggerLimitIntervalSec=0

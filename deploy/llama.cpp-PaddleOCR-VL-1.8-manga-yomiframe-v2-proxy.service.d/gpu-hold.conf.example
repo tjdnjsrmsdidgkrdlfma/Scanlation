@@ -1,0 +1,3 @@
+# Reasons: llama.cpp-PaddleOCR-VL-For-Manga-proxy.service.d/gpu-hold.conf.example.
+[Unit]
+StartLimitIntervalSec=0

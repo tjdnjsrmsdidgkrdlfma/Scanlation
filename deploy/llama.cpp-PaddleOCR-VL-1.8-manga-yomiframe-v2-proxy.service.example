@@ -1,0 +1,7 @@
+[Unit]
+Description=recognize llama-server proxy (YomiFrame v2, idle-exit)
+Requires=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+After=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=5min 127.0.0.1:8093

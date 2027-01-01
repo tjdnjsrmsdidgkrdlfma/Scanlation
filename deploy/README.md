@@ -6,7 +6,9 @@
 
 | 파일 | 역할 | enable |
 |---|---|---|
-| `llama.cpp-gemma-4-26B-A4B.service.example` | translate llama-server (:8080, MI50) | ✅ |
+| `llama.cpp-gemma-4-26b-a4b-manga-translate.service.example` | translate llama-server, 쪽 그림을 읽는 만화용 Gemma 4 (:8080, MI50) | ✅ |
+| `llama.cpp-gemma-4-26B-A4B.service.example` | translate llama-server, 기본 Gemma 4 (:8080, MI50) | ✗ (위와 둘 중 하나만) |
+| `llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.socket.example`과 `-proxy`·`-watchdog`·본체 `.service.example` | recognize YomiFrame v2 (:8092, 뒤 포트 8093). 아래 PaddleOCR-VL-For-Manga 한 벌과 짜임이 같다 | ✅ socket만 |
 | `llama.cpp-PaddleOCR-VL-For-Manga.socket.example` | recognize 진입점 (:8090) | ✅ **이것만** |
 | `llama.cpp-PaddleOCR-VL-For-Manga-proxy.service.example` | 유휴 종료 프록시 | ✗ (socket이 띄움) |
 | `llama.cpp-PaddleOCR-VL-For-Manga.service.example` | recognize llama-server (:8091) | ✗ (proxy가 띄움) |
@@ -19,6 +21,16 @@
 | `nct6687-load.service.example` | MI50 팬 제어용 `nct6687` 로드(재시도) | ✅ |
 | `mi50-fan.service.example` + `mi50-fan.example` | MI50 junction 온도로 팬(`pwm4`) 제어 | ✅ |
 | `ollama.service.example` | **미배포** — 기각 기록용 | ✗ |
+
+**recognize 두 벌은 함께 깔아 둔다.** 소켓은 둘 다 듣고 있고, 카드를 쓰는 것은 `/admin`에서 고른 인식기 쪽뿐이다. 본체끼리 `Conflicts=`로 묶여 있어 한쪽이 뜨면 다른 쪽이 내려간다 — 묶지 않으면 앞의 것이 마지막 요청 뒤 5분 동안 9060 XT 줄을 쥐고 있어, 인식기를 바꾼 직후의 요청이 거절된다.
+
+**translate는 둘 중 하나만 enable한다.** 포트와 카드가 같고 32GB에 둘이 들어가지 않는다. 바꿀 때는 유닛과 `/admin`의 번역기를 함께 바꾼다.
+
+```bash
+# 기본 Gemma 4로 되돌리기. 그 뒤 /admin에서 translator를 llama.cpp로 고른다. 반대로 갈 때는 이름을 서로 바꾼다
+systemctl disable llama.cpp-gemma-4-26b-a4b-manga-translate.service
+systemctl enable --now llama.cpp-gemma-4-26B-A4B.service   # Conflicts=가 앞의 것을 내린다
+```
 
 번역 모델 후보는 [`translate-swap.sh`](translate-swap.sh)로 프로덕션 번역 유닛에 얹어 시험하고 되돌린다. 쓰는 법은 [translate-quality.md](../packages/scanlation-server/tools/translate-quality.md)의 「배포 서버에서 후보를 띄우는 법」.
 
@@ -77,6 +89,8 @@ systemctl stop gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; systemctl rese
 
 걸었는지는 `systemctl cat llama.cpp-PaddleOCR-VL-For-Manga.service`에 drop-in이 보이는지로 본다.
 
+YomiFrame v2 한 벌도 같은 drop-in 넷을 쓴다 — 위 명령에서 이름의 `PaddleOCR-VL-For-Manga`를 `PaddleOCR-VL-1.8-manga-yomiframe-v2`로 바꾼다.
+
 ## 모델 레이아웃 — `/opt/models` 한 뿌리
 
 ```
@@ -84,7 +98,8 @@ systemctl stop gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service; systemctl rese
 ├── hf/                       HF_HOME. `-hf`로 받는 것 전부 (translate)
 │   └── hub/models--…
 └── gguf/                     손으로 넣거나 변환한 GGUF
-    ├── paddleocr-vl/         recognize (모델 + mmproj)
+    ├── paddleocr-vl/         recognize 두 벌 (모델 + mmproj)
+    ├── gemma-4-manga-translate/  translate, 만화용 Gemma 4 (모델 + mmproj)
     └── qwen4/                translate 후보 (translate-swap.sh로 시험)
 ```
 

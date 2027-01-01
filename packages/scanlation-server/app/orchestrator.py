@@ -114,12 +114,12 @@ def _recognize_sync(img, regions, plan: RunPlan):
                              pool=recognize_pool, rec_name=plan.recognizer)
 
 
-def _translate_sync(recognized, translator, plan: RunPlan):
+def _translate_sync(recognized, img, translator, plan: RunPlan):
     """Run the LLM half: batch-translate the recognized pairs -> wire result.
     Runs in the threadpool OFF the inference gate (the translator is a separate process),
     so one image's translation overlaps the next image's detect+recognize."""
     return translate_regions(
-        recognized, translator=translator, src=plan.src, dst=plan.dst, opt_translate=plan.opt_translate
+        recognized, page=img, translator=translator, src=plan.src, dst=plan.dst, opt_translate=plan.opt_translate
     )
 
 
@@ -221,7 +221,7 @@ async def run_page(plan: RunPlan, md5: str, contents: str, *, skip_translate: bo
         else:
             async with state.translate_sem:
                 t_sem = time.perf_counter()  # sem acquired: split our queue-wait from the actual call
-                result = await run_in_threadpool(_translate_sync, recognized, translator, plan)
+                result = await run_in_threadpool(_translate_sync, recognized, img, translator, plan)
             t_tsl = time.perf_counter()
             cache.put_run(md5, *plan.cache_key, result)
         # Per-stage spans, returned so the /run_pipeline/ response can carry them

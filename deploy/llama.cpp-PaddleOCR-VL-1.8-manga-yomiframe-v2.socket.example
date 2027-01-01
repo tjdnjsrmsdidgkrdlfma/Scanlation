@@ -1,0 +1,11 @@
+# Same arrangement as llama.cpp-PaddleOCR-VL-For-Manga.socket.example, one port pair up
+# (8092 public, 8093 behind the proxy). The reasons for each setting are in that set of files.
+[Unit]
+Description=recognize llama-server socket (YomiFrame v2, on-demand)
+
+[Socket]
+ListenStream=0.0.0.0:8092
+Service=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2-proxy.service
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scanlation-gemma-4-26b-a4b-manga-translate"
+version = "0.1.0"
+description = "Gemma 4 26B A4B Manga Translate (page image + text) translator plugin for the Scanlation server."
+requires-python = ">=3.11"
+dependencies = [
+    "scanlation-sdk>=0.1.0",
+    "httpx",
+]
+
+[project.entry-points."scanlation.translators"]
+"gemma-4-26b-a4b-manga-translate" = "scanlation_gemma_4_26b_a4b_manga_translate.plugin:Gemma4MangaTranslator"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scanlation_gemma_4_26b_a4b_manga_translate*"]

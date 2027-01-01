@@ -15,7 +15,9 @@ from typing import Any, TypedDict
 from PIL import Image
 
 from scanlation_sdk.context import LANG_RTL
-from scanlation_sdk.contracts import BatchTranslator, Detector, Recognizer, Region, Translator
+from scanlation_sdk.contracts import (
+    BatchTranslator, Detector, PageTranslator, Recognizer, Region, Translator,
+)
 from .geometry import deskew_crop
 
 logger = logging.getLogger("scanlation.pipeline")
@@ -197,10 +199,12 @@ def _recognize_via_pool(
 
 
 def _translate_all(
-    texts: list[str], src: str, dst: str, translator: Translator, options: dict
+    texts: list[str], page: Image.Image, src: str, dst: str, translator: Translator, options: dict
 ) -> list[str]:
-    """Translate a whole image's texts. Uses the translator's batch path when it
-    has one (the LLM engines) and a per-text loop otherwise (the test dummy)."""
+    """Translate a whole image's texts: with the page itself when the translator reads
+    it, else in one batch when it has that path, else text by text (the test dummy)."""
+    if isinstance(translator, PageTranslator):
+        return translator.translate_page(texts, page, src, dst, options)
     if isinstance(translator, BatchTranslator):
         return translator.translate_batch(texts, src, dst, options)
     return [translator.translate(t, src, dst, options) for t in texts]
@@ -209,6 +213,7 @@ def _translate_all(
 def translate_regions(
     recognized: list[tuple[str, Region]],
     *,
+    page: Image.Image,
     translator: Translator,
     src: str,
     dst: str,
@@ -224,7 +229,7 @@ def translate_regions(
         return []
     texts = [_LINE_BREAK.sub(" ", text) for text, _ in recognized]
     t0 = time.perf_counter()
-    translations = _translate_all(texts, src, dst, translator, opt_translate)
+    translations = _translate_all(texts, page, src, dst, translator, opt_translate)
     logger.info(
         "translate %s: %d texts %.0fms",
         getattr(translator, "name", "?"), len(texts), (time.perf_counter() - t0) * 1000,
@@ -265,4 +270,4 @@ def run_pipeline(
     recognized, _timing = detect_and_recognize(
         img, detector=detector, recognizer=recognizer, src=src, opt_detect=opt_detect, opt_recognize=opt_recognize
     )
-    return translate_regions(recognized, translator=translator, src=src, dst=dst, opt_translate=opt_translate)
+    return translate_regions(recognized, page=img, translator=translator, src=src, dst=dst, opt_translate=opt_translate)

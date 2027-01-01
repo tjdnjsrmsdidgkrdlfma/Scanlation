@@ -1,0 +1,7 @@
+[Unit]
+Description=recognize llama-server hang watchdog (YomiFrame v2)
+PartOf=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+After=llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+
+[Service]
+ExecStart=/bin/sh -c 'journalctl -k -f -n0 -o cat | grep -qE "^amdgpu 0000:09:00.0: (amdgpu: )?ring comp_.* timeout" && systemctl kill -s KILL llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service'

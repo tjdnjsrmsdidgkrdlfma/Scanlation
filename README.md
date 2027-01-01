@@ -31,6 +31,7 @@ Crivella의 `ocr_translate` + `ocr_extension` 스택을 대체합니다. **정�
 | P4 | `manga-ocr` 인식기 | ✅ 실제 일본어 브라우저 검증 |
 | P5 | `Ollama` 번역기 (ROCm) | ✅ **gfx1200 라이브 검증** (gemma4-26b) |
 | P5b | `llama.cpp` 번역기 (OpenAI 호환; **Vulkan**/vllm/LM Studio) | ✅ 단위테스트 |
+| P5c | `gemma-4-26b-a4b-manga-translate` 번역기 (쪽 그림을 함께 읽는다) · `PaddleOCR-VL-1.8-manga-yomiframe-v2` 인식기 | ✅ 라이브 |
 | P6 | 클린룸 **MV2 확장(Firefox)** ([extension/](extension/)) | ✅ 브라우저 검증 |
 | P7 | Docker 배포 (core-only 이미지 + 어드민 런타임 플러그인 설치) | ✅ 라이브 (도메인 배포·E2E 검증) |
 | P8 | 튜닝 — 노이즈/SFX 컷·세로 병합 ✅; 라틴 폴백 OCR·세로쓰기 렌더 ⬜ | 🟨 진행 중 |
@@ -88,7 +89,9 @@ packages/
   scanlation-comic-text-and-bubble-detector/    detector 플러그인 (transformers + torch)
   scanlation-manga-ocr/  recognizer 플러그인 (manga-ocr)
   scanlation-ollama/    translator 플러그인 (httpx)
-  scanlation-llama-cpp/  translator 플러그인 (httpx)
+  scanlation-llama-cpp/  translator·recognizer 플러그인 (httpx)
+  scanlation-gemma-4-26b-a4b-manga-translate/    translator 플러그인 — 쪽 그림을 함께 읽는다 (httpx)
+  scanlation-paddleocr-vl-1-8-manga-yomiframe-v2/    recognizer 플러그인 (httpx)
 extension/
   manifest.json  popup.{html,css}  content.css  icons/ (icon*·icon-off* = page_action off 상태)
   src/content.js (md5+파이프라인+오버레이)  background.js  popup.js
@@ -121,7 +124,8 @@ python -m venv venv
 # 실엔진까지 전부(원하는 엔진만 골라 설치 가능):
 ./venv/Scripts/python -m pip install -e ./packages/scanlation-sdk -e ./packages/scanlation-server \
   -e ./packages/scanlation-comic-text-and-bubble-detector -e ./packages/scanlation-manga-ocr \
-  -e ./packages/scanlation-ollama -e ./packages/scanlation-llama-cpp
+  -e ./packages/scanlation-ollama -e ./packages/scanlation-llama-cpp \
+  -e ./packages/scanlation-gemma-4-26b-a4b-manga-translate -e ./packages/scanlation-paddleocr-vl-1-8-manga-yomiframe-v2
 # (Linux: source venv/bin/activate 후 pip install -e ... 동일)
 ```
 설치한 엔진 패키지만 `/admin`·팝업 드롭다운에 나타납니다(= 탑재 엔진).
@@ -189,8 +193,8 @@ cd packages/scanlation-server
 | 역할 | 플러그인 | 기본값 |
 |---|---|---|
 | detector | `comic-text-and-bubble-detector` | comic-text-and-bubble-detector |
-| recognizer | `manga-ocr` | (없음) |
-| translator | `Ollama`, `llama.cpp` | (없음) |
+| recognizer | `manga-ocr`, `PaddleOCR-VL-For-Manga`, `llama.cpp`, `PaddleOCR-VL-1.8-manga-yomiframe-v2` | (없음) |
+| translator | `Ollama`, `llama.cpp`, `gemma-4-26b-a4b-manga-translate` | (없음) |
 
 코어는 **엔진을 하나도 번들하지 않습니다**(placeholder `dummy` 제거됨). 설치·선택된 엔진이 없는
 역할로 요청하면 **`400`**(“no \<role\> engine installed — /admin에서 설치·선택”)입니다. 검출만 단독
@@ -221,15 +225,23 @@ cd packages/scanlation-server
   **Vulkan**(`llama-server`)용, 또는 임의 OpenAI 호환 서버. env:
   `LLAMACPP_ENDPOINT`(`http://127.0.0.1:8080`). 모델은 `/admin`(서버 `/v1/models`에서 조회). `<think>` 구간 제거.
 
-둘 다 사용자 튜닝 시스템 프롬프트 + 템플릿([scanlation_sdk/prompt.py](packages/scanlation-sdk/scanlation_sdk/prompt.py))
+- **`gemma-4-26b-a4b-manga-translate`** → 같은 `POST /v1/chat/completions`에 **쪽 그림을 함께** 보낸다. 만화 번역으로 다시
+  학습한 Gemma 4 26B이고, 모델과 mmproj를 문 `llama-server`가 `LLAMACPP_ENDPOINT`에 떠 있어야 한다(`llama.cpp` 번역기와
+  같은 주소 — 한 카드에 번역 모델 하나). 틀리는 줄이 가장 적고 한 쪽에 더 오래 걸린다
+  ([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)). 요청 시간 제한은 `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT`.
+
+번역기에 `translate_page(texts, page, …)`가 있으면([contracts.py](packages/scanlation-sdk/scanlation_sdk/contracts.py)의 `PageTranslator`) 코어가 쪽 그림을 넘긴다.
+
+셋 다 사용자 튜닝 시스템 프롬프트 + 템플릿([scanlation_sdk/prompt.py](packages/scanlation-sdk/scanlation_sdk/prompt.py))
 공유: 번역만, OCR 오류 감안, 추론 한 문장.
 
 ### 인식 백엔드 — 인프로세스 vs llama.cpp
 
-recognizer는 두 방식 중 고른다(`/admin` 인식기 목록).
+recognizer는 이 프로세스 안에서 돌거나 별도 `llama-server`에 맡긴다(`/admin` 인식기 목록).
 
 - **`PaddleOCR-VL-For-Manga`** — 가중치(1.8GB)를 받아 **이 프로세스의 torch**로 돌린다. GPU 없이도(느리게) 동작하고, 설치가 `/admin` 안에서 끝난다.
 - **`llama.cpp`** — 같은 모델을 **별도 `llama-server`**(GGUF + mmproj)가 서빙하고 이미지+프롬프트를 `POST /v1/chat/completions`로 보낸다. env `LLAMACPP_RECOGNIZE_ENDPOINT`(`http://127.0.0.1:8090`) — **번역용과 다른 인스턴스**다(llama-server는 모델을 하나만 문다).
+- **`PaddleOCR-VL-1.8-manga-yomiframe-v2`** — PaddleOCR-VL-1.8을 만화로 다시 학습한 것. 잘못 읽는 글이 가장 적고 손글씨도 읽는다([BENCHMARKS.md](BENCHMARKS.md) 2절). GGUF로만 나와 **자기 `llama-server`**를 쓴다. env `LLAMACPP_YOMIFRAME_ENDPOINT`(`http://127.0.0.1:8092`). 모델이 학습된 지시문은 플러그인 안에 있어 맞출 것이 없다. 비상업 허가(CC BY-NC-SA 4.0).
 
 llama.cpp 쪽이 **per-crop ~2.2x 빠르고 VRAM은 ~1/4**이다(모델 사본이 워커마다가 아니라 서버에 하나). 병목이 GPU가 아니라 eager decode 루프의 **호스트 측 오버헤드**였기 때문 — 실측·판정 근거는 [recognize-decode-bound.md](packages/scanlation-server/tools/recognize-decode-bound.md). 대신 **모델 배포가 서버 관리자 몫**이 된다(GGUF 교체·GPU 선택 = `llama-server` 커맨드라인, 유닛 예시 [deploy/llama.cpp-PaddleOCR-VL-For-Manga.service.example](deploy/llama.cpp-PaddleOCR-VL-For-Manga.service.example)). 그래서 `/admin`의 인식기 옵션은 **크롭을 어떻게 읽느냐**(`max_pixels`·`downscale_mode`)만 노출한다 — 어떤 모델을 서빙하는지·그 모델의 지시문·토큰 상한·디코드 온도는 서버를 띄우는 쪽 사정이라 위 env로 정한다. 동시성은 올리지 말 것 — 호스트 오버헤드가 사라져 GPU가 이미 포화라 처리량은 1.06x인데 per-crop 지연만 3배가 된다.
 
@@ -256,11 +268,13 @@ llama.cpp 쪽이 **per-crop ~2.2x 빠르고 VRAM은 ~1/4**이다(모델 사본�
 | `SCANLATION_COMIC_TEXT_AND_BUBBLE_DETECTOR_MODEL` | — | RT-DETR transformers 스냅샷 **디렉터리** 명시 경로(미설정 시 `models/comic-text-and-bubble-detector/`, `install()`이 HF 레포에서 다운로드) |
 | `OLLAMA_ENDPOINT` | `…:11434/api` | ollama 백엔드 주소 (모델은 `/admin`) |
 | `LLAMACPP_ENDPOINT` | `…:8080` | llama.cpp/OpenAI **번역** 백엔드 주소 (모델은 `/admin`) |
+| `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT` | `20` | `gemma-4-26b-a4b-manga-translate`의 요청당 HTTP 타임아웃(초). 그림을 먼저 읽고, 함께 보낸 쪽끼리 기다리므로 글만 보내는 번역기의 `SCANLATION_HTTP_TIMEOUT`(10)보다 길다 |
 | `LLAMACPP_RECOGNIZE_ENDPOINT` | `…:8090` | llama.cpp/OpenAI **인식**(vision) 백엔드 주소 — 번역용과 별도 인스턴스 |
-| `SCANLATION_RECOGNIZE_HTTP_TIMEOUT` | `120` | 위 인식 백엔드의 crop당 HTTP 타임아웃(초). 번역용 `SCANLATION_HTTP_TIMEOUT`(10)보다 훨씬 길다 — 첫 호출이 서버의 모델 로드까지 흡수 |
-| `LLAMACPP_RECOGNIZE_MODEL` | (빈 값) | 위 인식 백엔드에 보낼 모델 id. 빈 값이면 요청에서 아예 뺀다 — llama-server는 `-hf`로 올린 모델 하나만 서비스하며 이 필드를 무시한다. 다른 OpenAI 호환 서버(vLLM 등)를 쓸 때만 필요 |
-| `SCANLATION_RECOGNIZE_PROMPT` | `OCR:` | 크롭과 함께 보낼 지시문. 서버가 문 모델이 학습된 값이라 모델을 바꿀 때만 함께 바꾼다 |
-| `SCANLATION_RECOGNIZE_MAX_TOKENS` | `1024` | 크롭당 생성 토큰 상한 — 폭주 브레이크 |
+| `LLAMACPP_YOMIFRAME_ENDPOINT` | `…:8092` | `PaddleOCR-VL-1.8-manga-yomiframe-v2`를 문 llama-server 주소 |
+| `SCANLATION_RECOGNIZE_HTTP_TIMEOUT` | `120` | 두 인식 백엔드의 crop당 HTTP 타임아웃(초). 번역용 `SCANLATION_HTTP_TIMEOUT`(10)보다 훨씬 길다 — 첫 호출이 서버의 모델 로드까지 흡수 |
+| `LLAMACPP_RECOGNIZE_MODEL` | (빈 값) | `llama.cpp` 인식 백엔드에 보낼 모델 id. 빈 값이면 요청에서 아예 뺀다 — llama-server는 `-hf`로 올린 모델 하나만 서비스하며 이 필드를 무시한다. 다른 OpenAI 호환 서버(vLLM 등)를 쓸 때만 필요 |
+| `SCANLATION_RECOGNIZE_PROMPT` | `OCR:` | `llama.cpp` 인식기가 크롭과 함께 보낼 지시문. 서버가 문 모델이 학습된 값이라 모델을 바꿀 때만 함께 바꾼다 |
+| `SCANLATION_RECOGNIZE_MAX_TOKENS` | `1024` | 두 인식 백엔드의 크롭당 생성 토큰 상한 — 폭주 브레이크 |
 | `SCANLATION_RECOGNIZE_TEMPERATURE` | `0` | 인식 디코드 온도. 0 = greedy, 인식은 픽셀을 한 가지로 결정적으로 읽어야 한다 |
 
 > 모델 태그는 이제 env가 아니라 **`/admin` 엔진 옵션의 드롭다운**에서만 정합니다(백엔드에 설치된 모델을 조회). `state.json`에 영속.
@@ -281,6 +295,8 @@ cd packages/scanlation-comic-text-and-bubble-detector   && ../../venv/Scripts/py
 cd packages/scanlation-manga-ocr && ../../venv/Scripts/python -m tests
 cd packages/scanlation-ollama   && ../../venv/Scripts/python -m tests   # HTTP mock
 cd packages/scanlation-llama-cpp && ../../venv/Scripts/python -m tests   # HTTP mock
+cd packages/scanlation-gemma-4-26b-a4b-manga-translate && ../../venv/Scripts/python -m tests   # HTTP mock
+cd packages/scanlation-paddleocr-vl-1-8-manga-yomiframe-v2 && ../../venv/Scripts/python -m tests   # HTTP mock
 # 확장 순수 JS (의존성·번들러 없음): md5의 Python hashlib.md5 byte-equality 등
 node extension/tests/run.mjs
 ```

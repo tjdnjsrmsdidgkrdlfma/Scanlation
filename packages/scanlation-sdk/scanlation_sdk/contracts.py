@@ -149,3 +149,16 @@ class BatchTranslator(Translator, Protocol):
     def translate_batch(
         self, texts: list[str], src: str, dst: str, options: dict
     ) -> list[str]: ...
+
+
+@runtime_checkable
+class PageTranslator(BatchTranslator, Protocol):
+    """A batch translator that also looks at the page the texts came from.
+
+    Optional, and preferred by the pipeline when implemented. ``page`` is the whole
+    decoded image; alignment and fallback are as for ``translate_batch``.
+    """
+
+    def translate_page(
+        self, texts: list[str], page: Image.Image, src: str, dst: str, options: dict
+    ) -> list[str]: ...

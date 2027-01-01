@@ -1,0 +1,5 @@
+# Reasons: llama.cpp-PaddleOCR-VL-For-Manga.service.d/gpu-hold.conf.example.
+[Unit]
+Requires=gpu-hold@llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+After=gpu-hold@llama.cpp-PaddleOCR-VL-1.8-manga-yomiframe-v2.service
+StartLimitIntervalSec=0

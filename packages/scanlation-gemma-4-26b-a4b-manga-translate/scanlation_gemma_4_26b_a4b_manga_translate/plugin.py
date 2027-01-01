@@ -1,0 +1,111 @@
+"""Gemma 4 26B A4B Manga Translate — translation that sees the page.
+
+A Gemma 4 26B-A4B fine-tune for translating comic pages. The page image goes in with
+the page's texts, which settles what the text alone can't (高い: tall or expensive?).
+Without the image it is no better than the stock model, so the image is the point of
+this engine; the comparison is in tools/translate-quality.md.
+
+Served by a ``llama-server`` holding the model AND its mmproj, over
+``/v1/chat/completions``. The endpoint is the same LLAMACPP_ENDPOINT the llama.cpp
+translator uses: one card holds one translation model, so only one of their servers is
+up at a time. Prompt, batch JSON shape and per-text fallback are the SDK's.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import os
+from typing import Any
+
+from PIL import Image
+
+from scanlation_sdk.http_translator import COMMON_LLM_OPTIONS, HttpTranslatorBase
+
+# Where translate_page hands the encoded page to _body, through the per-call options.
+_PAGE = "page_image_url"
+
+
+def page_translate_http_timeout() -> float:
+    """Per-request budget (seconds) — SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT (default 20).
+    Longer than a text-only translation's: the image is read first, and pages sent
+    together wait on each other for it."""
+    return float(os.getenv("SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT", "20"))
+
+
+def _data_url(page: Image.Image, max_side: int) -> str:
+    page = page.convert("RGB")
+    scale = max_side / max(page.size) if max_side else 1
+    if scale < 1:
+        page = page.resize((max(1, int(page.width * scale)), max(1, int(page.height * scale))), Image.LANCZOS)
+    buf = io.BytesIO()
+    page.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class Gemma4MangaTranslator(HttpTranslatorBase):
+    name = "gemma-4-26b-a4b-manga-translate"
+    display_name = "Gemma 4 26B A4B Manga Translate"
+    homepage = "https://huggingface.co/perennialtech/gemma-4-26b-a4b-manga-translate-gguf"
+    description = ("Gemma 4 26B-A4B manga fine-tune that reads the page image along with its texts. "
+                   "Fewest mistranslations, slower per page. Needs a llama-server holding it with its mmproj.")
+    ENDPOINT_ENV = "LLAMACPP_ENDPOINT"
+    DEFAULT_ENDPOINT = "http://127.0.0.1:8080"
+    OPTION_SCHEMA = {
+        "model": {"type": str, "default": name, "description": "Model id sent with the request. llama-server ignores it and serves the model it was launched with."},
+        "page_max_side": {"type": int, "default": 1200, "description": "Downscale the page image so its longer side is at most this many pixels before sending it. Smaller is faster but reads the page less well. 0 = send it as is."},
+        **COMMON_LLM_OPTIONS,  # temperature, seed, top_p
+        "dry_multiplier": {"type": float, "default": 0.8, "description": "DRY repetition-penalty strength (0 = off). Stops runaway repetition loops (e.g. an SFX translated as one endlessly repeated syllable) that the batch JSON grammar can't stop."},
+    }
+
+    def _timeout(self) -> float:
+        return page_translate_http_timeout()
+
+    def _models_url(self) -> str:
+        return f"{self.endpoint}/v1/models"
+
+    def _parse_models(self, payload: dict) -> list[str]:
+        return [m["id"] for m in payload.get("data", []) if m.get("id")]
+
+    def translate_page(
+        self, texts: list[str], page: Image.Image, src: str, dst: str, options: dict[str, Any]
+    ) -> list[str]:
+        """translate_batch with the page in view — of the per-text fallback too."""
+        if not any(t.strip() for t in texts):
+            return self.translate_batch(texts, src, dst, options)  # no model call: skip the encode
+        max_side = self.resolve_options(options)["page_max_side"]
+        return self.translate_batch(texts, src, dst, {**options, _PAGE: _data_url(page, max_side)})
+
+    def _body(self, system: str, prompt: str, options: dict) -> dict:
+        content: Any = prompt
+        if options.get(_PAGE):
+            content = [
+                {"type": "image_url", "image_url": {"url": options[_PAGE]}},
+                {"type": "text", "text": prompt},
+            ]
+        return {
+            "model": options["model"],
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": content},
+            ],
+            "temperature": options["temperature"],
+            "top_p": options["top_p"],
+            "seed": options["seed"],
+            "dry_multiplier": options["dry_multiplier"],
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},  # tuned for non-thinking decoding
+        }
+
+    def _extract(self, data: dict) -> str:
+        return ((data.get("choices") or [{}])[0].get("message", {}).get("content", "") or "").strip()
+
+    def _translate(self, model: str, system: str, prompt: str, options: dict) -> str:
+        return self._extract(self._post("/v1/chat/completions", self._body(system, prompt, options)))
+
+    def _translate_batch_call(self, model: str, system: str, prompt: str, schema: dict, options: dict) -> str:
+        body = self._body(system, prompt, options)
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "translations", "schema": schema, "strict": True},
+        }
+        return self._extract(self._post("/v1/chat/completions", body))

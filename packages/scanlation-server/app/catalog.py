@@ -40,6 +40,13 @@ _CATALOG: dict[str, dict] = {
         "description": "PaddleOCR-VL manga fine-tune (0.9B VLM). Best accuracy. Needs a GPU. 1.8GB.",
         "torch": True,   # torch index chosen at install time (see catalog / _torch_pip_args)
     },
+    "PaddleOCR-VL-1.8-manga-yomiframe-v2": {
+        "package": "scanlation-paddleocr-vl-1-8-manga-yomiframe-v2",
+        "display_name": "PaddleOCR-VL-1.8 manga v2 (YomiFrame)",
+        "roles": ["recognizer"],
+        "description": "PaddleOCR-VL-1.8 manga fine-tune, v2. Fewest misreads, hand lettering included. Japanese only. Needs its own llama-server (GGUF + mmproj) running. Non-commercial use only (CC BY-NC-SA 4.0).",
+        "pip_args": [],
+    },
     "Ollama": {
         "package": "scanlation-ollama",
         "display_name": "Ollama",
@@ -54,6 +61,13 @@ _CATALOG: dict[str, dict] = {
         # translation, a vision model (+ mmproj) for recognition.
         "roles": ["translator", "recognizer"],
         "description": "Translation and text recognition via OpenAI-compatible /v1 servers (llama.cpp, vllm, LM Studio…; must be running). Each llama-server serves one model, fixed at launch by -hf — /admin can't swap it.",
+        "pip_args": [],
+    },
+    "gemma-4-26b-a4b-manga-translate": {
+        "package": "scanlation-gemma-4-26b-a4b-manga-translate",
+        "display_name": "Gemma 4 26B A4B Manga Translate",
+        "roles": ["translator"],
+        "description": "Gemma 4 26B-A4B manga fine-tune that reads the page image along with its texts. Fewest mistranslations, slower per page. Needs a llama-server holding it with its mmproj.",
         "pip_args": [],
     },
 }

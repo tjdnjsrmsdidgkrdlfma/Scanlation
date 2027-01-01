@@ -59,6 +59,8 @@ services:
       # instance isn't possible: llama-server holds one model. Pin each to its own GPU
       # with llama-server's --device (see packages/scanlation-server/tools/recognize-decode-bound.md).
       LLAMACPP_RECOGNIZE_ENDPOINT: http://host.docker.internal:8090
+      # PaddleOCR-VL-1.8-manga-yomiframe-v2's own llama-server.
+      LLAMACPP_YOMIFRAME_ENDPOINT: http://host.docker.internal:8092
       SCANLATION_HTTP_TIMEOUT: 10
       SCANLATION_HTTP_LIST_TIMEOUT: 4   # shorter timeout for the /admin model-list probe
     extra_hosts:
