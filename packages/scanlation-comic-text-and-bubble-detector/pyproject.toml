@@ -11,7 +11,9 @@ dependencies = [
     "scanlation-sdk>=0.1.0",
     "onnxruntime",
     "numpy",
-    "huggingface_hub",
+    # <2 is a shared-env cap: the /plugins transformers (manga-ocr, PaddleOCR-VL-For-Manga)
+    # needs huggingface_hub 1.x, and a reinstall here would otherwise pull it past that.
+    "huggingface_hub<2",
     "pillow",
 ]
 
