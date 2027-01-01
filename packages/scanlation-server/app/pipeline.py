@@ -224,6 +224,17 @@ def prepare_page(page: Image.Image, *, translator: Translator, src: str, dst: st
     logger.info("prepare %s: %.0fms", getattr(translator, "name", "?"), (time.perf_counter() - t0) * 1000)
 
 
+def encode_page(page: Image.Image, *, translator: Translator, opt_translate: dict[str, Any]) -> None:
+    """The same for a page that waits for its turn (the SDK's PageEncoder). Never raises."""
+    t0 = time.perf_counter()
+    try:
+        translator.encode_page(page, opt_translate)
+    except Exception as e:  # noqa: BLE001 - translate_page does the whole job by itself
+        logger.warning("encode %s failed (%s: %s)", getattr(translator, "name", "?"), type(e).__name__, e)
+        return
+    logger.info("encode %s: %.0fms", getattr(translator, "name", "?"), (time.perf_counter() - t0) * 1000)
+
+
 def translate_regions(
     recognized: list[tuple[str, Region]],
     *,

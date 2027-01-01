@@ -19,7 +19,7 @@
 set -euo pipefail
 
 UNIT=${TRANSLATE_UNIT:-llama.cpp-gemma-4-26B-A4B.service}
-SERVER_BIN=${LLAMA_SERVER:-/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server}
+SERVER_BIN=${LLAMA_SERVER:-/opt/llama/llama.cpp-encode-ahead/build-vulkan/bin/llama-server}
 CUT_MC=${CUT_MC:-95000}
 DROPIN=/run/systemd/system/$UNIT.d/zz-eval.conf
 GUARD=translate-eval-guard

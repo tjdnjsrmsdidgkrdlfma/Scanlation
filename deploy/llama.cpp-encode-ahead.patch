@@ -1,0 +1,136 @@
+diff --git a/tools/mtmd/mtmd.cpp b/tools/mtmd/mtmd.cpp
+index 5c5c671d0..6580e7b05 100644
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -28,8 +28,10 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <climits>
++#include <list>
+ #include <map>
+ #include <mutex>
++#include <string_view>
+ #include <type_traits>
+ #include <vector>
+ 
+@@ -828,6 +830,9 @@ struct mtmd_context {
+     std::unique_ptr<mtmd_subcontext> ctx_a; // audio
+     std::vector<float> out_embd; // image embedding vector
+ 
++    // outputs of the last images encoded by mtmd_batch_encode(), newest first; guarded by compute_mutex
++    std::list<std::pair<std::string, std::vector<float>>> embd_cache;
++
+     // generation context
+     std::unique_ptr<mtmd_subcontext> ctx_gen_a; // audio
+ 
+@@ -4650,10 +4655,47 @@ static int32_t mtmd_batch_encode_impl(mtmd_batch * batch) {
+     return res;
+ }
+ 
++// identifies the output of a batch by its pixels; empty if the output may depend on anything else
++static std::string mtmd_batch_cache_key(const mtmd_batch * batch) {
++    if (batch->entries.size() != 1 || !batch->entries[0]->tokens_image) {
++        return "";
++    }
++    const auto & image = *batch->entries[0]->tokens_image;
++    if (image.pos != MTMD_POS_TYPE_NORMAL || image.batch_f32.entries.size() != 1) {
++        return "";
++    }
++    const auto & e = image.batch_f32.entries[0];
++    if (e.is_placeholder() || e.add_viewsep || e.add_newline || e.lead_pad != 0 ||
++            e.suffix_type != MTMD_SUFFIX_NONE || e.anyres.is_tiled()) {
++        return "";
++    }
++    const auto & buf = e.get_ro_buf();
++    const size_t h = std::hash<std::string_view>{}({ (const char *) buf.data(), buf.size() * sizeof(float) });
++    return std::to_string(e.nx()) + "x" + std::to_string(e.ny()) + ":" + std::to_string(h);
++}
++
+ int32_t mtmd_batch_encode(mtmd_batch * batch) {
+     std::lock_guard<std::mutex> lock(batch->ctx->compute_mutex);
+     try {
+-        return mtmd_batch_encode_impl(batch);
++        auto & cache = batch->ctx->embd_cache;
++        const std::string key = mtmd_batch_cache_key(batch);
++        if (!key.empty()) {
++            for (auto it = cache.begin(); it != cache.end(); ++it) {
++                if (it->first == key) {
++                    batch->output_embd = it->second;
++                    cache.splice(cache.begin(), cache, it);
++                    return 0;
++                }
++            }
++        }
++        const int32_t res = mtmd_batch_encode_impl(batch);
++        if (res == 0 && !key.empty()) {
++            cache.emplace_front(key, batch->output_embd);
++            if (cache.size() > 16) { // a few MB each
++                cache.pop_back();
++            }
++        }
++        return res;
+     } catch (const std::exception & e) {
+         LOG_ERR("%s: error: %s\n", __func__, e.what());
+         return 1;
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index d6be6561b..cc2173788 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -936,6 +936,21 @@ static int encode_mtmd_chunk(const server_slot & slot, mtmd::batch_ptr & mbatch,
+     return 0;
+ }
+ 
++// encode the image of a single-image prompt on the calling HTTP thread. mtmd keeps the output, so the slot
++// finds it done: the main loop, which would stop every other slot while it encodes, does not have to
++static bool encode_media_ahead(mtmd_context * mctx, const server_tokens & tokens) {
++    const auto [chunk, idx] = tokens.find_next_media_chunk(0);
++    if (!chunk || mtmd_input_chunk_get_type(chunk->get()) != MTMD_INPUT_CHUNK_TYPE_IMAGE ||
++            tokens.find_next_media_chunk(idx).first) {
++        return false;
++    }
++    const int64_t t_start = ggml_time_us();
++    mtmd::batch_ptr batch(mtmd_batch_init(mctx));
++    const bool ok = mtmd_batch_add_chunk(batch.get(), chunk->get()) == 0 && mtmd_batch_encode(batch.get()) == 0;
++    SRV_TRC("image encoded ahead, ok = %d, took %.2f ms\n", ok, (ggml_time_us() - t_start) / 1000.0);
++    return ok;
++}
++
+ // returns 0 on success
+ // caller need to update prompt.tokens after a successful call to keep track of the processing progress
+ // note: this is not a member of server_slot because we want to run it inside yield_to_queue
+@@ -5342,6 +5357,7 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+         if (res_type != TASK_RESPONSE_TYPE_NONE && ctx_server.mctx != nullptr) {
+             // This is the case used by OAI compatible chat path with MTMD. TODO It can be moved to the path below.
+             inputs.push_back(process_mtmd_prompt(ctx_server.mctx, prompt.get<std::string>(), files, ctx_server.init_opt));
++            encode_media_ahead(ctx_server.mctx, inputs.back()); // on failure the slot tries again and reports it
+         } else {
+             // Everything else, including multimodal completions.
+             inputs = tokenize_input_prompts(ctx_server.vocab, ctx_server.mctx, prompt, true, true, ctx_server.init_opt);
+@@ -7269,11 +7285,16 @@ std::unique_ptr<server_res_generator> server_routes::handle_count_tokens(const s
+ 
+     // TODO @ngxson : refactor this code block, move this to server-common and reuse it in other places
+     size_t n_tokens;
++    bool media_encoded = false;
+     if (ctx_server.mctx != nullptr) {
+         if (!prompt.is_string()) {
+             throw std::runtime_error("for mtmd, input prompt must be a string.");
+         }
+-        n_tokens = process_mtmd_prompt(ctx_server.mctx, prompt.get<std::string>(), files, ctx_server.init_opt, true).size();
++        // "encode_media": true also encodes the image, for a completion request that will follow
++        const bool encode = json_value(body, "encode_media", false);
++        const auto tokens = process_mtmd_prompt(ctx_server.mctx, prompt.get<std::string>(), files, ctx_server.init_opt, !encode);
++        media_encoded = encode && encode_media_ahead(ctx_server.mctx, tokens);
++        n_tokens = tokens.size();
+     } else {
+         n_tokens = tokenize_mixed(ctx_server.vocab, prompt, true, true).size();
+     }
+@@ -7282,6 +7303,9 @@ std::unique_ptr<server_res_generator> server_routes::handle_count_tokens(const s
+     if (is_oai) {
+         response["object"] = "response.input_tokens";
+     }
++    if (media_encoded) {
++        response["media_encoded"] = true;
++    }
+     res->ok(response);
+     return res;
+ }

@@ -193,6 +193,41 @@ def test_no_head_start_when_the_translator_is_busy():
     assert log == ["recognize", "recognize done", "translate"]
 
 
+class _Encoder(_Preparer):
+    def encode_page(self, page, options):
+        self.log.append("encode")
+        time.sleep(self.read_s)
+        if self.fail:
+            raise RuntimeError("server is gone")
+        self.log.append("encode done")
+
+
+def test_page_is_encoded_while_it_waits_for_its_turn():
+    """Only then: a page that takes a free permit is read whole instead, and a page with
+    nothing to translate is not encoded at all."""
+    log = []
+    (got,), free = _run_pages(_Encoder(log, read_s=0.2), [(1, 4, 1)], log=log, busy=True)
+    assert got[0][0]["destination"] == "[ko] REGION-0" and free == 1
+    assert log == ["recognize", "recognize done", "encode", "encode done", "translate"]
+
+    log = []
+    _run_pages(_Encoder(log), [(1, 4, 2)], log=log)
+    assert "encode" not in log and "read" in log
+
+    log = []
+    (got,), free = _run_pages(_Encoder(log), [(1, 4, 3)], log=log, busy=True,
+                              recognize=lambda img, regions, plan: ([], {"recognize_ms": 1.0}))
+    assert got[0] == [] and free == 1 and "encode" not in log
+
+
+def test_failed_encode_does_not_fail_the_page():
+    log = []
+    tr = _Encoder(log)
+    tr.fail = True
+    (got,), free = _run_pages(tr, [(1, 4, 4)], log=log, busy=True)
+    assert got[0][0]["destination"] == "[ko] REGION-0" and free == 1 and "encode" in log
+
+
 def test_failed_head_start_does_not_fail_the_page():
     log = []
     tr = _Preparer(log)
@@ -236,6 +271,8 @@ TESTS = [
     test_decode_image_raises_bad_image,
     test_page_is_read_while_it_is_recognized,
     test_no_head_start_when_the_translator_is_busy,
+    test_page_is_encoded_while_it_waits_for_its_turn,
+    test_failed_encode_does_not_fail_the_page,
     test_failed_head_start_does_not_fail_the_page,
     test_head_start_gives_its_permit_back,
     test_recognize_only_run_does_not_read_the_page,

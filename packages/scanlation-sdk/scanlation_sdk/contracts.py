@@ -175,3 +175,15 @@ class PagePreparer(PageTranslator, Protocol):
     """
 
     def prepare_page(self, page: Image.Image, src: str, dst: str, options: dict) -> None: ...
+
+
+@runtime_checkable
+class PageEncoder(PageTranslator, Protocol):
+    """A page translator that can turn a page image into the model's input ahead of time.
+
+    Optional. ``encode_page`` is called for a page whose texts are known but whose turn to
+    translate has not come, so it may do only what does not slow down the pages being
+    translated now. Like prepare_page it returns nothing and may be left unused.
+    """
+
+    def encode_page(self, page: Image.Image, options: dict) -> None: ...

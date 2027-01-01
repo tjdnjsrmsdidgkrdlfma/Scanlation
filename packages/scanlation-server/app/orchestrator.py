@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .cache import cache, opt_hash
 from .engine_pool import detect_pool, recognize_pool
-from .pipeline import detect_regions, prepare_page, recognize_regions, recognized_to_result, translate_regions
+from .pipeline import detect_regions, encode_page, prepare_page, recognize_regions, recognized_to_result, translate_regions
 from .registry import registry
 from .state import state
 from .tidy import tidy
@@ -129,7 +129,8 @@ class _TranslateTurn:
     ``start`` takes it, once the texts are ready. But if one is free before that,
     ``read_ahead`` takes it and has the translator read the page image meanwhile: its card
     would sit idle until the recognizer is done. It never queues for one, so a page
-    that is ready to translate isn't held up by one that isn't."""
+    that is ready to translate isn't held up by one that isn't. A page that has to queue
+    in ``start`` has its image encoded meanwhile, which holds up nobody."""
 
     def __init__(self) -> None:
         self._sem = state.translate_sem  # kept: /admin can swap it while this page runs
@@ -151,9 +152,13 @@ class _TranslateTurn:
             prepare_page, img, translator=translator, src=plan.src, dst=plan.dst,
             opt_translate=plan.opt_translate))
 
-    async def start(self) -> None:
-        if not self._held:
-            await self._take()
+    async def start(self, img, translator, plan: RunPlan) -> None:
+        if self._held:
+            return
+        if img is not None and self._sem.locked() and hasattr(translator, "encode_page"):
+            self._reading = asyncio.create_task(run_in_threadpool(
+                encode_page, img, translator=translator, opt_translate=plan.opt_translate))
+        await self._take()
 
     async def read(self) -> None:
         """Wait for the head start to finish: a translation sent before that finds
@@ -266,7 +271,7 @@ async def run_page(plan: RunPlan, md5: str, contents: str, *, skip_translate: bo
                 result = recognized_to_result(recognized)
                 t_sem = t_tsl = t_rec
             else:
-                await turn.start()
+                await turn.start(img if recognized else None, translator, plan)
                 t_sem = time.perf_counter()  # sem acquired: split our queue-wait from the actual call
                 if recognized:
                     await turn.read()

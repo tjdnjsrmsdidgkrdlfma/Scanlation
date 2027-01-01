@@ -13,18 +13,19 @@ After=llama.cpp-gemma-4-26B-A4B.service
 # anything that hides a render node (InaccessiblePaths=) renumbers the survivors.
 Environment="GGML_VK_VISIBLE_DEVICES=1,2"
 # --device keeps the model, and the draft model that follows it, on the MI50. --mmproj-device
-# puts the vision encoder alone on the 9060 XT: a page image is read in half the time. The other
-# slots stop writing while it runs, on either card, so faster is all it buys.
+# puts the vision encoder alone on the 9060 XT: a page image is read in half the time, and with the
+# patch below the other slots keep writing meanwhile.
 # That card still reaches D3cold with the encoder loaded. It is the one
 # exception to "one compute process on the 9060 XT" -- README.md, 9060 XT section.
-# llama.cpp-next is a newer build of the same tree (b12974 against b10615): with a page image
+# llama.cpp-encode-ahead is b12974 with llama.cpp-encode-ahead.patch (README.md, llama.cpp section).
+# It is newer than the recognizers' build (b10615) because with a page image
 # in every request it finishes eight pages in 31s where the older one takes 41s.
 # --mmproj is the vision encoder: without it the page image in each request is refused.
 # It is the stock Gemma 4 one; the fine-tune did not change it.
 # --spec-*: a small draft model guesses up to two tokens ahead and this model checks them in one
 # pass, so it writes 94 t/s instead of 75 and every token is still this model's own choice.
 # It is the draft head made for the stock Gemma 4 26B-A4B (unsloth, MTP/mtp-gemma-4-26B-A4B-it-Q4_0.gguf).
-ExecStart=/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080 --device Vulkan0 --mmproj-device Vulkan1 --spec-type draft-mtp --spec-draft-model /opt/models/gguf/gemma-4-manga-translate/mtp-gemma-4-26B-A4B-it-Q4_0.gguf --spec-draft-n-max 2 --spec-draft-p-min 0.20
+ExecStart=/opt/llama/llama.cpp-encode-ahead/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080 --device Vulkan0 --mmproj-device Vulkan1 --spec-type draft-mtp --spec-draft-model /opt/models/gguf/gemma-4-manga-translate/mtp-gemma-4-26B-A4B-it-Q4_0.gguf --spec-draft-n-max 2 --spec-draft-p-min 0.20
 Restart=on-failure
 
 [Install]

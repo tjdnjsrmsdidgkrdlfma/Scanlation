@@ -8,7 +8,7 @@ import json
 from PIL import Image
 
 from scanlation_gemma_4_26b_a4b_manga_translate.plugin import Gemma4MangaTranslator
-from scanlation_sdk.contracts import PagePreparer, PageTranslator
+from scanlation_sdk.contracts import PageEncoder, PagePreparer, PageTranslator
 
 
 def _tr(reply=lambda body: "x"):
@@ -17,7 +17,8 @@ def _tr(reply=lambda body: "x"):
     tr._bodies = []
 
     def fake_post(path, body):
-        assert path == "/v1/chat/completions"
+        # encoding ahead goes to the token counter, everything else to the completion route
+        assert path == "/v1/chat/completions" + ("/input_tokens" if "encode_media" in body else "")
         tr._bodies.append(body)
         return {"choices": [{"message": {"content": reply(body)}}]}
 
@@ -96,6 +97,17 @@ def test_prepare_reads_what_the_translation_opens_with():
     assert "max_tokens" not in real and "add_generation_prompt" not in real
 
 
+def test_encode_sends_the_page_the_translation_will_send():
+    # The server recognizes the image by its pixels: another size would be encoded again.
+    tr = _tr(lambda body: json.dumps({"t0": "x"}))
+    assert isinstance(tr, PageEncoder)
+    assert tr.encode_page(_page(300, 400), {"page_max_side": 200}) is None
+    tr.translate_page(["一"], _page(300, 400), "ja", "ko", {"page_max_side": 200})
+    ahead, real = tr._bodies
+    assert ahead["encode_media"] is True and "encode_media" not in real
+    assert _user(ahead)[0] == _user(real)[0]
+
+
 TESTS = [
     test_page_goes_in_before_the_texts,
     test_page_is_scaled_to_the_longer_side,
@@ -103,4 +115,5 @@ TESTS = [
     test_without_a_page_it_is_text_only,
     test_all_blank_makes_no_call,
     test_prepare_reads_what_the_translation_opens_with,
+    test_encode_sends_the_page_the_translation_will_send,
 ]

@@ -95,6 +95,15 @@ class Gemma4MangaTranslator(HttpTranslatorBase):
         body["add_generation_prompt"] = False
         self._post("/v1/chat/completions", body)
 
+    def encode_page(self, page: Image.Image, options: dict[str, Any]) -> None:
+        """Have the server run the vision encoder on the page, and keep the result for
+        translate_page's request. Needs deploy/llama.cpp-encode-ahead.patch: a stock
+        llama-server ignores the flag and only counts the tokens."""
+        options = self.resolve_options(options)
+        body = self._body("", "", {**options, _PAGE: _data_url(page, options["page_max_side"])})
+        body["encode_media"] = True
+        self._post("/v1/chat/completions/input_tokens", body)
+
     def _body(self, system: str, prompt: str, options: dict) -> dict:
         content: Any = prompt
         if options.get(_PAGE):
