@@ -32,7 +32,7 @@
 | 3 | 메인스레드 md5 → Web Worker | ext 2~3 | 중간 | 이미지당 UI 프리즈 제거 |
 | 3 | lazy-load/뷰포트(IntersectionObserver) | `content.js` | 중간 | 누락 이미지 해소 + 가시 우선 |
 | 3 | 렌더 read/write 분리 + DocumentFragment | `content.js` | 낮음~중간 | resize/오버레이 reflow 폭풍 완화 |
-| ~~4~~ | ~~RT-DETR ONNX Runtime(CPU detect)~~ | detector plugin | — | ❌ 실측 폐기 — 2.33x지만 대사를 놓친다 |
+| ~~4~~ | ~~RT-DETR-v2 ONNX Runtime(CPU detect)~~ | detector plugin | — | ❌ 2.33x지만 대사를 놓친다. 같은 저장소의 v4-s ONNX를 쓴다(쪽당 60ms) |
 | 4 | 검출기 풀화 / batch-lookup / async httpx / 부팅 워밍업 | 다수 | 미지수 | 상황별 천장 제거 |
 
 ---
@@ -145,7 +145,7 @@
 
 이 팀은 채택 전 실측하는 문화이므로([recognize-crop-batching.md](packages/scanlation-server/tools/recognize-crop-batching.md)에서 배치 기각) 모두 **스파이크 브랜치에서 A/B 후 판단**. 계획엔 후보로만 둡니다.
 
-- ~~**RT-DETR ONNX Runtime (CPU detect)**~~ — ❌ **실측 폐기.** 속도는 2.33x가 맞지만 export된 ONNX가 safetensors와 다른 모델이라 **대사를 놓치는 페이지가 있다**. 이득도 파이프라인 5~8%로 천장(translate 1.64 req/s)에 못 미친다. 다시 볼 사유는 속도가 아니라 torch·torchvision 제거다([detect-runtime.md](packages/scanlation-server/tools/detect-runtime.md)).
+- ~~**RT-DETR ONNX Runtime (CPU detect)**~~ — ❌ **실측 폐기.** 속도는 2.33x가 맞지만 export된 ONNX가 safetensors와 다른 모델이라 **대사를 놓치는 페이지가 있다**. 이득도 파이프라인 5~8%로 천장(translate 1.64 req/s)에 못 미친다([detect-runtime.md](packages/scanlation-server/tools/detect-runtime.md)). 같은 저장소의 v4-s는 ONNX로 나온 다른 모델이고, 앞 판보다 글을 더 찾아 그것을 쓴다([BENCHMARKS.md](BENCHMARKS.md) 1절).
 - **검출기 풀 W>1 (Tier 0-D 연장)**: 검출기는 이미 워커 프로세스에서 돌지만 워커가 1개다. 직렬 천장을 걷으려면 W를 노출해야 하는데, 페이지당 detect는 1회라 이득은 **이미지가 겹칠 때만** 나고 워커마다 모델 사본이 붙는다. 겹침 워크로드에서 detect가 실제 병목으로 측정될 때만.
 - **batch-lookup 엔드포인트**: 콜드 캐시에서 이미지마다 `/run_lookup/`+`/run_pipeline/` 2 RTT([content.js:83](extension/src/content.js#L83)) — N개 md5를 1회 프로브로 묶어 RTT 절감. **localhost에선 무의미**, 원격 배포에서만 가치.
 - **async httpx translator**: [http_translator.py:72](packages/scanlation-sdk/scanlation_sdk/http_translator.py#L72) `httpx.Client`(동기) — 지금은 threadpool에서 돌아 루프를 막지 않으므로 우선순위 낮음. 동시성 상향으로 threadpool 포화가 **관측될 때만**.

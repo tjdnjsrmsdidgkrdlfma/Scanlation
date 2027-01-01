@@ -8,9 +8,9 @@
 
 | 스테이지 | 엔진 | 디바이스 | 한 쪽 평균 | 비중 | 앞 엔진 |
 |---|---|---|--:|--:|---|
-| **detect** | comic-text-and-bubble-detector (RT-DETR-v2) | CPU | 약 0.25초 | 4% | — |
+| **detect** | comic-text-and-bubble-detector v4-s (ONNX Runtime) | CPU | 0.06초 | 1% | 앞 판 0.25초 |
 | **recognize** | PaddleOCR-VL-1.8-manga-yomiframe-v2 (llama.cpp/Vulkan) | 9060 XT | 0.99초 | 16% | PaddleOCR-VL-For-Manga 1.20초 |
-| **translate** | gemma-4-26b-a4b-manga-translate + 쪽 그림 (llama.cpp/Vulkan) | MI50 | 5.10초(중앙값 4.90) | 80% | gemma-4-26B-A4B 3.14초(중앙값 3.34) |
+| **translate** | gemma-4-26b-a4b-manga-translate + 쪽 그림 (llama.cpp/Vulkan) | MI50 | 5.10초(중앙값 4.90) | 83% | gemma-4-26B-A4B 3.14초(중앙값 3.34) |
 
 recognize는 28쪽 291조각, translate는 그 가운데 9쪽이다.
 
@@ -18,7 +18,7 @@ recognize는 28쪽 291조각, translate는 그 가운데 9쪽이다.
 - 앱에 처음 보는 11쪽을 여섯 쪽씩 겹쳐 보내면 40.6초에 모두 끝난다(쪽당 3.7초, 번역은 두 쪽씩). 인식기가 내려가 있을 때의 첫 쪽은 8.9초다.
 - 큰 쪽은 그림과 원문을 읽는 데만 3초 안팎이 든다. 네 컷 쪽(420×1200)은 1.5초다.
 
-**다음 레버는 translate(80%)다.** 나머지 둘을 모두 없애도 한 쪽에 5초가 남는다.
+**다음 레버는 translate(83%)다.** 나머지 둘을 모두 없애도 한 쪽에 5초가 남는다.
 
 ### 앞 구성 (2026-07-26)
 
@@ -40,7 +40,7 @@ lockwait / semwait 모두 0 — 서버 측 직렬화는 남아 있지 않다.
 
 | 문서 | 역할 | 다루는 것 | 상태 |
 |---|---|---|---|
-| [detect-runtime.md](packages/scanlation-server/tools/detect-runtime.md) | detector | CPU 레버·ONNX Runtime·GPU detect·GPU hang 분석 | 현행 기준 |
+| [detect-runtime.md](packages/scanlation-server/tools/detect-runtime.md) | detector | 앞 판의 CPU 레버·ONNX Runtime·GPU detect, 9060 XT hang 분석 | 종결 |
 | [recognize-cpu-threads.md](packages/scanlation-server/tools/recognize-cpu-threads.md) | recognizer | manga-ocr CPU 스레드/워커 배치 | 종결 |
 | [recognize-crop-batching.md](packages/scanlation-server/tools/recognize-crop-batching.md) | recognizer | crop 배치(단일 forward에 N크롭) | 종결(기각) |
 | [recognize-gpu-speed.md](packages/scanlation-server/tools/recognize-gpu-speed.md) | recognizer | flash · 해상도 캡 · 멀티워커(W·K) | 종결 |
@@ -61,16 +61,17 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 
 | 항목 | 값 |
 |---|---|
-| 채택 모델 | **`ogkalu/comic-text-and-bubble-detector`** (RT-DETR-v2). 기본값은 [config.py](packages/scanlation-server/app/config.py)의 `default_detector` |
+| 채택 모델 | **`ogkalu/comic-text-and-bubble-detector`**의 v4-s(`detector-v4-s_int8.onnx`, 11MB). 기본값은 [config.py](packages/scanlation-server/app/config.py)의 `default_detector` |
 | 이긴 상대 | comic-text-detector(구 기본), kiuyha YOLO26, ogkalu yolov8m, kitsumed seg |
-| 확정 튜닝 | `conf=0.6`, `nms_iou=0.6`, `contain_thresh=0.85`, 클래스 `text_bubble`+`text_free` |
-| 후처리 | IoU + **IoS**(intersection-over-smaller) dedup — RT-DETR은 NMS-free인데도 중첩·내포 박스를 낸다 |
+| 확정 튜닝 | `conf=0.25`, `nms_iou=0.6`, `contain_thresh=0.85`, 클래스 `text_bubble`+`text_free` |
+| 후처리 | IoU + **IoS**(intersection-over-smaller) dedup — NMS-free 모델인데도 중첩·내포 박스를 낸다 |
 | 대가 | **축 정렬 박스만** — 회전 quad를 주던 comic-text-detector의 이점을 포기했다 |
-| 현재 비용 | CPU 0.25~0.3초/페이지 = 파이프라인의 **4%** |
+| 런타임 | ONNX Runtime, CPU. torch·transformers를 쓰지 않는다 |
+| 현재 비용 | 60ms/페이지 = 파이프라인의 **1%** |
 
 ## 대결 방법
 
-[compare_models.py](packages/scanlation-server/tools/compare_models.py)(연구용 하네스)로 같은 만화 페이지에 여러 HF 검출기를 돌려 `compare_out/<분류>/<이미지>/<모델>.png`로 비교했다. 표본은 **17페이지를 5분류**(노이즈 / 많은 글씨 / 말풍선X / 손글씨 / 평범)로 나눈 것이고, 같은 표본이 아래 recognizer 대결의 크롭 공급원이기도 하다(106 크롭).
+모델 대결은 앞 판(RT-DETR-v2)으로 했다. [compare_models.py](packages/scanlation-server/tools/compare_models.py)(연구용 하네스)로 같은 만화 페이지에 여러 HF 검출기를 돌려 `compare_out/<분류>/<이미지>/<모델>.png`로 비교했다. 표본은 **17페이지를 5분류**(노이즈 / 많은 글씨 / 말풍선X / 손글씨 / 평범)로 나눈 것이고, 같은 표본이 아래 recognizer 대결의 크롭 공급원이기도 하다(106 크롭).
 
 **모델별 성격**(눈으로 판정):
 
@@ -83,7 +84,7 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 ## 튜닝에서 확정된 것
 
 - **클래스 필터가 먼저다.** 컨테이너인 `bubble` 박스가 내부 텍스트와 겹쳐 중복처럼 보였다 — 텍스트 클래스만 남긴다.
-- **conf 0.3 → 0.6**이 저신뢰 노이즈를 실제 텍스트 손실 없이 잘라냈다.
+- **conf는 판마다 다르다.** 앞 판은 0.6이어야 저신뢰 노이즈가 걸러졌고, v4-s는 0.25다(아래 「새 후보와 견준 것」).
 - **conf로 못 잡는 잔여물이 있다.** 고신뢰 노이즈(예: 노이즈/133914778)는 어떤 conf에서도 살아남는다 — 필요한 건 conf가 아니라 **크기 하한**이다. `min_area`·`min_side`로 구현돼 `/admin`에 있고(env `SCANLATION_DETECT_MIN_AREA`/`_MIN_SIDE`), **기본은 0 = 끔**이다. 켤 값은 실사용 박스 분포를 보고 정한다 — 아직 안 정했다.
 
 ## 새 후보와 견준 것 (2027-01-01)
@@ -92,37 +93,39 @@ detector의 **런타임·속도**는 [detect-runtime.md](packages/scanlation-ser
 
 | 모델 | 놓친 말풍선 대사 | 말풍선 밖 작은 글 26개 가운데 | 시간 |
 |---|---|---|---|
-| 지금 모델, `conf=0.6` | 0 | 6 | 385ms |
-| 지금 모델, `conf=0.4` | 0 | 약 13 | 같다 |
-| 같은 저장소의 `detector-v4-s_int8.onnx`, `conf=0.4` | 1(팬 만화) | 17 | **66ms** |
+| 앞 판(RT-DETR-v2), `conf=0.6` | 0 | 6 | 385ms |
+| 앞 판, `conf=0.4` | 0 | 약 13 | 같다 |
+| **v4-s**(`detector-v4-s_int8.onnx`), `conf=0.4` | 1(팬 만화) | 17 | **66ms** |
 | `lordtrilink/manga-text-detector-v0` | 게임 만화에서 24 | 17 | — |
 | `mayocream/comic-layout-yolo26s` | 게임 만화에서 44 | — | — |
 | `tori29umai/rtdetrv4-x-manga109s_v4` | 말풍선 밖 글 15 | — | 약 6초 |
 | `koharu-layout-highres` ONNX | — | — | 15초 초과 |
 
-- 이 자료에서는 `conf=0.4`와 v4-s 모두 글이 아닌 것을 잡지 않았다.
+- 이 자료에서는 앞 판의 `conf=0.4`와 v4-s 모두 글이 아닌 것을 잡지 않았다.
 
-**손글씨와 거친 원고까지 넣으면 v4-s를 `conf=0.3`으로 쓰는 것이 가장 낫다.** 전체 이용가 팬 만화에서 손글씨 14쪽과, 평평한 곳의 거칠기를 재어 고른 톤·노이즈 16쪽을 더했다. 78쪽에서 어느 설정이든 상자를 그렸고 인식기(YomiFrame v2)가 글자를 읽어 낸 자리를 모두 모으고, 설정마다 그 가운데 몇 곳을 찾는지 셌다. 모든 설정이 함께 놓친 글은 세지 못한다.
+**손글씨와 거친 원고까지 넣으면 v4-s를 `conf=0.25`로 쓰는 것이 가장 낫다.** 전체 이용가 팬 만화에서 손글씨 14쪽과, 평평한 곳의 거칠기를 재어 고른 톤·노이즈 16쪽을 더했다. 78쪽에서 어느 설정이든 상자를 그렸고 인식기(YomiFrame v2)가 글자를 읽어 낸 자리를 모두 모으고, 설정마다 그 가운데 몇 곳을 찾는지 셌다. 모든 설정이 함께 놓친 글은 세지 못한다.
 
-| 설정 | 손글씨·노이즈 30쪽 (271곳) | 네 컷 20쪽 (281곳) | 게임 28쪽 (227곳) | 합계 779곳 | 지금 찾는 것 가운데 잃는 곳 |
+| 설정 | 손글씨·노이즈 30쪽 (271곳) | 네 컷 20쪽 (281곳) | 게임 28쪽 (227곳) | 합계 779곳 | 앞 판 `0.6`이 찾는 것 가운데 잃는 곳 |
 |---|--:|--:|--:|--:|--:|
-| 지금 모델 `conf=0.6`(배포) | 215 | 244 | 216 | 675 | — |
-| 지금 모델 `conf=0.4` | 246 | 256 | 223 | 725 | 0 |
+| 앞 판 `conf=0.6` | 215 | 244 | 216 | 675 | — |
+| 앞 판 `conf=0.4` | 246 | 256 | 223 | 725 | 0 |
 | v4-s INT8 `conf=0.4` | 232 | 264 | 219 | 715 | 7 |
-| **v4-s INT8 `conf=0.3`** | 250 | 280 | 222 | **752** | 3 |
+| v4-s INT8 `conf=0.3` | 250 | 280 | 222 | 752 | 3 |
+| **v4-s INT8 `conf=0.25`(배포)** | 256 | 280 | 222 | **758** | 3 |
+| v4-s INT8 `conf=0.2` | 262 | 280 | 225 | 767 | 3 |
 | v4-s 원본(FP32) `conf=0.3` | 255 | 266 | 226 | 747 | 3 |
 
 - v4-s만 찾은 것에는 대사도 있다(`…結婚しよう`, `むかえにきたのにっ`). 나머지는 대부분 말풍선 밖 혼잣말과 효과음이다. 잃는 3곳은 효과음과, 다른 상자와 겹친 글이다.
-- 헛상자(얼굴 그림, 빈 톤)는 78쪽에 10개이고 지금 모델을 0.4로 낮추면 3개다. 모두 인식기가 빈 글로 돌려주어 번역까지 가지 않는다.
+- **0.25에서 멈추는 까닭은 헛글이다.** 0.3에서 0.25로 낮추면 상자 15개가 늘고 그 가운데 12개가 글자다. 나머지 셋은 인식기가 빈 글로 돌려주어 번역까지 가지 않는다. 0.2까지 낮추면 35개가 더 느는데, 톤이나 무늬를 `……`로 읽어 번역까지 가는 것이 여기서 나오기 시작한다.
+- 0.3에서 헛상자(얼굴 그림, 빈 톤)는 78쪽에 10개이고 앞 판을 0.4로 낮추면 3개다. 모두 빈 글로 걸러진다.
+- **모델 대결에 쓴 17쪽(위 「대결 방법」)에서는 얻고 잃는 것이 비슷하다.** 혼잣말·효과음·포장지 글 다섯 곳을 더 찾고, 하트에 가린 큰 글자(`かわいい`)와 이름·직업이 적힌 상태창 하나를 놓친다. 상태창은 점수가 0.17쯤이다. 말풍선 대사는 놓치지 않는다.
 - 두 모델이 같은 자리에 그린 상자를 읽히면 글자까지 같은 것이 686개, 다른 것이 21개다. 다른 것은 붙은 글을 나눈 것이 많고, 끝 글자를 자른 것이 하나 있다(`…繋ぐのよ`→`…繋ぐ`).
-- FP32 파일은 저장소에서 지워져 있고(커밋 `5084e7d`에만 남았다) 속도도 INT8과 같아(4스레드에서 48ms 대 52ms, 지금 모델 317ms) 고를 까닭이 없다.
-- v4-s는 INT8인데도 빠르다. 아래 「남은 레버」의 「INT8은 오히려 느리다」는 지금 모델을 내보낸 ONNX의 이야기다.
+- FP32 파일은 저장소에서 지워져 있고(커밋 `5084e7d`에만 남았다) 속도도 INT8과 같아(4스레드에서 48ms 대 52ms, 앞 판 317ms) 고를 까닭이 없다.
 
 ## 남은 레버
 
-- **torch 안의 CPU 레버는 소진됐다 (2026-08-05 실측)** — 단독 실행 기준 per-page 237ms인데 **forward가 98%**다(전처리 4.4ms + 후처리 0.4ms = 2%). 스레드는 **8이 최적이고 이미 그 값**이며(1→892 / 4→303 / **8→223** / 12→257 / 16→253ms) 12·16이 느려지는 것도 recognize의 "물리 코어가 단위" 결론과 같다. `torch.inference_mode`는 223.9 vs 225.8ms로 **노이즈**다([PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) Tier 1-C는 이걸로 닫힌다). **입력이 640×640 고정**이라(2400×1800 페이지가 비율 무시하고 리사이즈된다) 해상도 노브도 없다.
-- **런타임 교체(ONNX Runtime)는 2.33x인데 ❌ 미채택이다** — 같은 21페이지에서 torch 237.4 → **ORT 102.0ms**([bench_detect_runtime.py](packages/scanlation-server/tools/bench_detect_runtime.py), 전처리 텐서 공유·스레드 8 동일)이고 **INT8은 오히려 느리다**(154.9ms). 막은 건 속도가 아니라 **출력**이다: `samples/` 17장으로 표본을 넓히자 3장이 불일치했고 그중 한 장에서 **하단 컷의 대사를 통째로 놓쳤다**(torch가 0.68~0.80으로 잡는 박스 3개). export된 ONNX가 safetensors와 다른 모델이라 생기는 차이고, **검출 누락은 곧 번역 누락**이다. 이득 쪽도 크지 않다 — serial 페이지의 8.2%, 동시성 4에서 5~6%이며 그 위 translate 천장(1.64 req/s)은 못 넘는다. **남은 채택 사유는 속도가 아니라 torch·torchvision 제거**이고, 이미지 크기가 문제가 될 때 다시 본다([detect-runtime.md §3](packages/scanlation-server/tools/detect-runtime.md)).
-- **GPU detect** — ❌ **실측 폐기(성능이 아니라 안정성)**. `/admin`에서 device를 `cuda:1`(9060 XT)로 두면 되고 **속도는 최고다** — 단독 98.8ms, 파이프라인 detect **302 → 151.5ms**. 그런데 같은 런에서 **GPU가 두 번 hang했다**(00.jpg 실패 → 리셋 → 01.jpg 61.9초). recognize와 카드를 공유하는 한 못 쓰고 옮길 카드도 없다(MI50은 torch가 안 돈다). ※ `cuda:0`은 MI50이라 첫 matmul에 죽는다.
+- **시간에는 남은 레버가 없다.** 한 쪽 60ms로 파이프라인의 1%다. 입력은 640×640 고정이라 해상도 노브도 없다.
+- **앞 판(RT-DETR-v2)으로 잰 것은 [detect-runtime.md](packages/scanlation-server/tools/detect-runtime.md)에 있다** — torch CPU 237ms가 바닥이었고, 같은 모델의 ONNX는 2.33배 빨랐지만 대사를 놓쳤고, GPU는 9060 XT를 두 번 멈췄다. 그래서 detect는 CPU에 둔다. v4-s 플러그인은 GPU를 고르는 칸이 없다.
 - **⚠ 9060 XT는 컴퓨트 소비자를 하나만 받는다** — 2026-08-05 하루에 GPU hang **7건**, 전부 이 카드고 MI50은 0건이다. **온도(이벤트 0건, 36~45°C)도 VRAM(2.6GB일 때도 발생)도 아니고** `ring comp timeout`에 seq 차이 1~2 — 제출한 작업 하나가 안 끝나 드라이버가 링을 리셋한다. 프로세스가 하나여도 난다. 변형 비교는 서버 2개까지. 상세는 [detect-runtime.md §5](packages/scanlation-server/tools/detect-runtime.md).
 - **크기 하한 값 정하기** — 옵션(`min_area`·`min_side`)은 있고 기본 0(끔)이다. 실제 노이즈 박스의 크기 분포를 봐야 켤 값이 나온다.
 - **kitsumed 하이브리드** — 말풍선 마스크가 필요해지면.
@@ -399,7 +402,6 @@ MI50는 패시브 서버 카드라 **능동 공랭이 필수**다. 무냉각 지
 |---|---|
 | [run_report.py](packages/scanlation-server/tools/run_report.py) | 파이프라인 end-to-end, 스테이지별 분해(`--parallel` / `--no-translate`) |
 | [compare_models.py](packages/scanlation-server/tools/compare_models.py) | 검출·인식 모델 대결 하네스(`ocrbatch`/`consolidate`, 채점 HTML) |
-| [bench_detect_runtime.py](packages/scanlation-server/tools/bench_detect_runtime.py) | detect 런타임 A/B(torch vs ONNX Runtime) — 속도 + 박스 일치, `--html`로 두 박스를 겹쳐 그린 판정 페이지 |
 | [bench_recognize_threads.py](packages/scanlation-server/tools/bench_recognize_threads.py) | CPU recognize 워커×스레드 스윕 |
 | [bench_recognize_batch.py](packages/scanlation-server/tools/bench_recognize_batch.py) | crop 배치 스윕 |
 | [bench_recognize_gpu_concurrency.py](packages/scanlation-server/tools/bench_recognize_gpu_concurrency.py) | GPU 멀티워커·캡·`--profile-decode` |

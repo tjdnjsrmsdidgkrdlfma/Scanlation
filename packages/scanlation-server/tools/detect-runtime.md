@@ -1,12 +1,14 @@
-# detect 런타임 — CPU 레버는 소진, ONNX는 2.33x인데 대사를 놓치고, GPU는 카드가 못 버틴다
+# detect 런타임 (앞 판 RT-DETR-v2) — CPU 레버는 소진, ONNX는 2.33x인데 대사를 놓치고, GPU는 카드가 못 버틴다
 
-측정 2026-08-05. detect는 파이프라인의 **14.4%**(302ms/페이지)이고 translate 다음 순번의 레버다. 이 문서는 그 302ms를 어디까지 줄일 수 있는지 잰 기록이다. 도구는 [bench_detect_runtime.py](bench_detect_runtime.py), 표본은 같은 챕터 21페이지(2400×1800).
+> **지금 도는 것은 같은 저장소의 v4-s다.** ONNX Runtime으로 CPU에서 한 쪽 60ms이고, 앞 판보다 글을 더 찾는다([BENCHMARKS.md](../../../BENCHMARKS.md) 1절). 이 문서는 앞 판을 잰 기록이고, 지금도 쓰는 것은 GPU hang(§5)과 함정(§6)이다.
+
+측정 2026-08-05. detect는 파이프라인의 **14.4%**(302ms/페이지)이고 translate 다음 순번의 레버다. 이 문서는 그 302ms를 어디까지 줄일 수 있는지 잰 기록이다. 잰 도구 `bench_detect_runtime.py`는 커밋 `ba1f8b0`에 있다. 표본은 같은 챕터 21페이지(2400×1800).
 
 ## 결론 먼저
 
 | 경로 | per-page(단독) | 파이프라인 detect | 박스 | 판정 |
 |---|--:|--:|---|---|
-| **torch CPU (현행)** | 237.4ms | 302ms | 기준 | — |
+| **torch CPU** | 237.4ms | 302ms | 기준 | — |
 | ONNX Runtime CPU | **102.0ms** | 미측정 | 대사를 놓치는 페이지가 있다(§3) | ❌ **속도로는 미채택** |
 | ONNX Runtime CPU (int8) | 154.9ms | — | 동일 | ❌ fp32보다 느리다 |
 | torch GPU (`cuda:1`) | 98.8ms | **151.5ms** | torch와 동일 | ❌ **GPU hang — 못 쓴다** |
@@ -14,8 +16,6 @@
 **속도만 보면 GPU가 최고이고 실제로 파이프라인 detect를 302 → 151ms로 정확히 반토막 냈다. 그런데 같은 런에서 GPU가 두 번 hang했다.** recognize와 카드를 공유하는 한 쓸 수 없고, 옮길 카드도 없다(MI50은 torch가 안 돈다).
 
 **ONNX는 카드를 전혀 안 건드리면서 GPU와 같은 속도를 내지만, 대사를 놓치는 페이지가 있어 미채택이다.** 이득의 크기가 그 위험을 못 산다 — detect는 serial 페이지의 14.4%라 2.33x가 페이지 total을 8.2% 줄이고, 운영값인 동시성 4에서는 페이지 지연 3.06 → 2.89초로 **5~6%**다. 그 위에 translate 포화 천장 **1.64 req/s**가 있어 detect를 0으로 만들어도 넘지 못한다. **detect는 병목이 아니라 천장까지 남은 20% 격차의 일부**고, 검출 누락은 곧 번역 누락이다.
-
-**남은 채택 사유는 속도가 아니라 의존성이다** — ONNX 경로는 플러그인에서 `torch`+`torchvision`을 걷어낸다([pyproject.toml](../../scanlation-comic-text-and-bubble-detector/pyproject.toml)). 활성 recognizer가 llama.cpp인 배포에서는 plugins 볼륨에서 torch가 통째로 빠진다. 이미지 크기가 문제가 될 때 다시 볼 항목이다.
 
 ## 1. 비용 구조 — forward가 98%다
 
@@ -45,7 +45,7 @@
 
 ## 3. ONNX Runtime — 2.33x, 단 같은 모델이 아니다
 
-모델 저장소(`ogkalu/comic-text-and-bubble-detector`)는 safetensors 옆에 ONNX를 함께 배포하는데, 현재 설치는 그걸 **일부러 건너뛴다**(`_download()`의 `WEIGHT_PATTERNS`). 21페이지 A/B:
+모델 저장소(`ogkalu/comic-text-and-bubble-detector`)는 safetensors 옆에 ONNX를 함께 배포한다. 21페이지 A/B:
 
 | 런타임 | per-page med | 대비 |
 |---|--:|--:|
@@ -121,11 +121,10 @@
 - **`orig_target_sizes`는 (width, height)다.** transformers의 `target_sizes`는 (height, width)라 그대로 넘기면 **모든 박스가 조용히 잘못된 배율로 스케일된다.** 그런데 **박스 개수는 멀쩡히 일치**해서 개수만 확인하면 성공으로 보인다. 처음에 이걸로 200~586px 오차가 났다.
 - **전처리를 공유해야 런타임만 비교된다.** ORT 쪽에서 PIL로 직접 리사이즈하면 "런타임 차이 + 리사이즈 구현 차이"가 섞인다. `RTDetrImageProcessor`가 만든 텐서를 그대로 넣는다.
 - **`/plugins`의 플러그인이 저장소 코드보다 오래됐을 수 있다.** 이 도구는 `filter_small`을 `getattr`로 옵셔널 참조한다 — 런타임 비교하자고 플러그인 버전을 맞출 이유는 없어서다.
-- **onnxruntime은 프로젝트 의존성이 아니다.** 임시 경로에 설치하고 측정 후 지운다(설치·실행·정리 순서는 [bench_detect_runtime.py](bench_detect_runtime.py) docstring).
+- **onnxruntime은 기본으로 사용 기록을 Microsoft에 보낸다.** 불러오기 전에 `ORT_DISABLE_TELEMETRY=1`을 걸면 전송기가 만들어지지 않는다. 플러그인이 건다.
 
 ## 남은 일
 
-- **ONNX는 이미지 크기가 문제가 될 때 다시 본다** — 속도로는 닫혔고(§결론), 남은 사유는 torch·torchvision 제거뿐이다. 그때 설계 판단이 하나 남는다: 엔진을 나눌지 같은 엔진의 옵션으로 둘지, 그리고 onnxruntime 의존성을 받을지.
 - **GPU hang 확증** — `devcoredump`로 어느 커널이 멈췄는지. 이게 풀리면 GPU detect가 되살아날 수도 있다(파이프라인 detect 151ms는 ONNX보다도 나은 값이다).
 - **검출기 풀링(W>1)** — detect는 1-worker 풀에서 설계상 직렬이다. 페이지당 1회라 팬아웃할 게 없고 워커마다 모델 사본이 붙으므로, **이미지가 겹치는 워크로드에서 detect가 실제 병목으로 측정될 때만**.
 

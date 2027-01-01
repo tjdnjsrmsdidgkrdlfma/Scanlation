@@ -86,7 +86,7 @@ Crivella의 `ocr_translate` + `ocr_extension` 스택을 대체합니다. **정�
 packages/
   scanlation-sdk/       공유 계약: contracts · context(models_dir/device/langs) · prompt · testing
   scanlation-server/    코어(FastAPI): app/ · tools/ · tests/ — 엔진은 미번들(전부 별도 패키지)
-  scanlation-comic-text-and-bubble-detector/    detector 플러그인 (transformers + torch)
+  scanlation-comic-text-and-bubble-detector/    detector 플러그인 (onnxruntime)
   scanlation-manga-ocr/  recognizer 플러그인 (manga-ocr)
   scanlation-ollama/    translator 플러그인 (httpx)
   scanlation-llama-cpp/  translator·recognizer 플러그인 (httpx)
@@ -136,7 +136,7 @@ python -m venv venv
 cd packages/scanlation-server
 ../../venv/Scripts/python tools/install.py   # 설치된 엔진의 가중치 (= 팝업 원클릭 / POST /install_plugins/)
 ```
-또는 `models/comic-text-and-bubble-detector/`에 transformers 스냅샷(config.json + preprocessor_config.json + model.safetensors)을
+또는 `models/comic-text-and-bubble-detector/`에 `detector-v4-s_int8.onnx`를
 직접 배치 / `SCANLATION_COMIC_TEXT_AND_BUBBLE_DETECTOR_MODEL=/path/to/dir` 로 디렉터리 지정. (ollama/llama.cpp는 별도 서비스라
 설치 대상 아님 — `ollama pull <모델>`은 따로.)
 
@@ -148,7 +148,7 @@ cd packages/scanlation-server
 ```
 **엔진·모델·언어·프롬프트·연산 장치는 전부 `/admin`에서 선택**합니다(→ `state.json`에 영속, 다음 기동부터 기본값).
 실행 명령엔 플래그·env가 없습니다. **연산 장치(CPU/GPU)는 `/admin`(엔진 옵션 탭)에서 엔진마다 따로 고릅니다**
-(비우면 각 엔진의 코드 기본값 — PaddleOCR-VL-For-Manga은 GPU, comic-text-and-bubble-detector·manga-ocr은 CPU; 저장 시 그 엔진만 새 장치로 재로드).
+(비우면 각 엔진의 코드 기본값 — PaddleOCR-VL-For-Manga은 GPU, manga-ocr은 CPU; 저장 시 그 엔진만 새 장치로 재로드. comic-text-and-bubble-detector는 CPU 전용이라 칸이 없다).
 첫 실엔진 요청은 느림(RT-DETR transformers + manga-ocr 모델 로드); 같은 이미지 재요청은 md5 캐시로 즉시.
 
 ### 관리자 페이지 (`/admin`)
@@ -207,7 +207,7 @@ cd packages/scanlation-server
    `SCANLATION_PLUGINS_DIR`(Docker 볼륨)에 넣고, 무거운 백엔드 의존(transformers/torch…)을 그때 끌어오며,
    `entry_points`를 라이브 재발견한다. 이미지엔 엔진 코드가 **아예 없고**(core만), 설치 전엔 `/admin`에 "미설치"로만
    뜬다. (dev/오프라인은 `SCANLATION_ENGINES_SRC`를 로컬 `packages/`로 두면 GitHub 대신 로컬 소스에서 설치.)
-2. **가중치** — 패키지가 깔린 뒤 `comic-text-and-bubble-detector`(transformers 스냅샷)·`manga-ocr`(HF) 가중치를 이어서 다운로드(같은 원클릭이 연달아 수행,
+2. **가중치** — 패키지가 깔린 뒤 `comic-text-and-bubble-detector`(ONNX 파일 하나)·`manga-ocr`(HF) 가중치를 이어서 다운로드(같은 원클릭이 연달아 수행,
    또는 CLI `python tools/install.py`). `GET /get_settings/`가 엔진별 `installed_package`(패키지)
    /`installed`(가중치) 상태를 보고한다.
 
@@ -265,7 +265,7 @@ llama.cpp 쪽이 **per-crop ~2.2x 빠르고 VRAM은 ~1/4**이다(모델 사본�
 | `SCANLATION_ENGINE_REF` | `main` | 받아올 브랜치/태그(배포 고정용) |
 | `SCANLATION_ENGINES_SRC` | (미설정) | 설정 시 GitHub 대신 로컬 `packages/` 소스에서 설치(dev/오프라인) |
 | `HF_HOME` | HF 기본 | manga-ocr 가중치 캐시(Docker: `/data/hf`, 볼륨 영속) |
-| `SCANLATION_COMIC_TEXT_AND_BUBBLE_DETECTOR_MODEL` | — | RT-DETR transformers 스냅샷 **디렉터리** 명시 경로(미설정 시 `models/comic-text-and-bubble-detector/`, `install()`이 HF 레포에서 다운로드) |
+| `SCANLATION_COMIC_TEXT_AND_BUBBLE_DETECTOR_MODEL` | — | `detector-v4-s_int8.onnx`가 든 **디렉터리** 명시 경로(미설정 시 `models/comic-text-and-bubble-detector/`, `install()`이 HF 레포에서 다운로드) |
 | `OLLAMA_ENDPOINT` | `…:11434/api` | ollama 백엔드 주소 (모델은 `/admin`) |
 | `LLAMACPP_ENDPOINT` | `…:8080` | llama.cpp/OpenAI **번역** 백엔드 주소 (모델은 `/admin`) |
 | `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT` | `60` | `gemma-4-26b-a4b-manga-translate`의 요청당 HTTP 타임아웃(초). 글만 보내는 번역기의 `SCANLATION_HTTP_TIMEOUT`(10)보다 훨씬 길다 — 함께 보낸 쪽끼리 그림 읽기를 기다리고, 넘기면 글마다 그림을 다시 읽어 더 늦어진다 |
@@ -320,8 +320,8 @@ python tools/translate_folder.py /path/to/chapter   # 이미 저장된 페이지
 
 ## 알려진 이슈 / 주의
 
-- **gfx1200(RDNA4) ROCm**이 최대 리스크 — 사전빌드 휠 부재 가능. 완화: `comic-text-and-bubble-detector`는 CUDA/ROCm torch가
-  있으면 **GPU**(없으면 CPU fallback), manga-ocr는 **CPU**(충분히 빠름), ollama/ROCm 말썽이면
+- **gfx1200(RDNA4) ROCm**이 최대 리스크 — 사전빌드 휠 부재 가능. 완화: `comic-text-and-bubble-detector`는
+  ONNX Runtime으로 **CPU**, manga-ocr는 **CPU**(충분히 빠름), ollama/ROCm 말썽이면
   **`llama.cpp` + Vulkan**.
 - **transformers는 5.13 미만으로 묶는다.** 5.13이 slow 토크나이저 폴백을 없애는데 manga-ocr-base의 토크나이저는
   `tokenizer.json`이 없는 slow 전용(`BertJapaneseTokenizer`)이라 `load()`가 `need sentencepiece`로 죽는다. 이 메시지는 헛다리다 —
@@ -373,7 +373,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 4001
 #  확인:  curl -s http://127.0.0.1:4001/ | head -c 150
 ```
 > 검출·인식을 GPU에서 돌리려면 `/admin` **엔진 옵션 탭**에서 해당 엔진의 연산 장치를 GPU로 저장하면 됨
-> (비우면 엔진 기본값 — PaddleOCR-VL-For-Manga은 GPU, comic-text-and-bubble-detector·manga-ocr은 CPU).
+> (비우면 엔진 기본값 — PaddleOCR-VL-For-Manga은 GPU, manga-ocr은 CPU. comic-text-and-bubble-detector는 CPU 전용).
 
 **2) `/admin`에서 설정** (SSH 터널 뒤 브라우저 → 3번의 터널 사용):
 `http://127.0.0.1:4001/admin` → **모델·언어 탭**에서 detector `comic-text-and-bubble-detector` · recognizer `manga-ocr` ·

@@ -282,8 +282,6 @@ ollama처럼 /admin에서 여러 모델을 오가고 싶어지면 [llama-swap](h
 
 잰 결과는 [translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「실제로 번역한 쪽에서는」과 「무엇이 틀리나」에 있다. 이름표는 만들지 않는다 — 번역하는 것이 대부분 게임 만화라 작품마다 표가 있어야 한다. 한국어 프롬프트는 이름표 없이는 이득이 뚜렷하지 않고, 그것이 줄이는 존댓말 오류도 실제로는 1%쯤이라 넣지 않았다.
 
-- [ ] detector를 `detector-v4-s_int8.onnx`(`conf=0.3`)로 바꾼다 — 새 플러그인으로 만들고 지금 것은 둔다. 글자 자리를 779곳 가운데 675곳 대신 752곳 찾고 6배 빠르다([BENCHMARKS.md](BENCHMARKS.md) 1절). 효과음과 혼잣말까지 번역돼 쪽마다 글이 한 개쯤 늘어난다.
-
 ## 번역 문맥 — 탭 제목은 넘기지 않는다
 
 탭 제목을 번역 옵션 `context`로 넣어도 나아지는 것이 작고 나빠지는 줄도 있어 넣지 않는다. 프롬프트의 문맥 칸([prompt.py](packages/scanlation-sdk/scanlation_sdk/prompt.py))은 비워 둔다.
