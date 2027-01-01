@@ -162,3 +162,16 @@ class PageTranslator(BatchTranslator, Protocol):
     def translate_page(
         self, texts: list[str], page: Image.Image, src: str, dst: str, options: dict
     ) -> list[str]: ...
+
+
+@runtime_checkable
+class PagePreparer(PageTranslator, Protocol):
+    """A page translator that can start on the page before its texts are known.
+
+    Optional. ``prepare_page`` is called while the page is still being recognized, and
+    returns once its work is done; ``translate_page`` follows with the same page, src, dst
+    and options, or never comes (nothing recognized, a recognizer error). It is a head
+    start only: it returns nothing, and translate_page must work without it.
+    """
+
+    def prepare_page(self, page: Image.Image, src: str, dst: str, options: dict) -> None: ...

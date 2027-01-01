@@ -58,6 +58,14 @@ def build_prompt(text: str, src: str, dst: str, context: str = "") -> str:
     )
 
 
+def batch_prompt_head(src: str, dst: str, context: str = "") -> str:
+    """What every batch user turn for this src/dst/context opens with, whatever its texts
+    are — so a translator can have the model read up to here before the texts exist."""
+    s = LANG_PLAIN.get(src, src)
+    d = LANG_PLAIN.get(dst, dst)
+    return f'src="{s}"\ndst="{d}"\ncontext="{context}"\n'
+
+
 def build_batch_prompt(texts: list[str], src: str, dst: str, context: str = "") -> str:
     """User turn for translating a whole image's texts in one call. Keeps the same
     src/dst/context framing as build_prompt, then lists the numbered texts and asks
@@ -65,12 +73,10 @@ def build_batch_prompt(texts: list[str], src: str, dst: str, context: str = "") 
     backend's structured-output grammar (see batch_schema); this text just tells
     the model what each key means, so translation style still follows the system
     prompt."""
-    s = LANG_PLAIN.get(src, src)
-    d = LANG_PLAIN.get(dst, dst)
     body = "\n".join(f'{i}: "{t}"' for i, t in enumerate(texts))
     instruction = BATCH_INSTRUCTION.format(n=len(texts), last=len(texts) - 1)
     return (
-        f'src="{s}"\ndst="{d}"\ncontext="{context}"\n'
+        f"{batch_prompt_head(src, dst, context)}"
         f"{instruction}\n"
         f"texts:\n{body}"
     )

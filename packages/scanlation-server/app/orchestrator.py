@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .cache import cache, opt_hash
 from .engine_pool import detect_pool, recognize_pool
-from .pipeline import detect_regions, recognize_regions, recognized_to_result, translate_regions
+from .pipeline import detect_regions, prepare_page, recognize_regions, recognized_to_result, translate_regions
 from .registry import registry
 from .state import state
 from .tidy import tidy
@@ -123,6 +123,49 @@ def _translate_sync(recognized, img, translator, plan: RunPlan):
     )
 
 
+class _TranslateTurn:
+    """One page's permit on translate_sem; leaving the ``async with`` gives it back.
+
+    ``start`` takes it, once the texts are ready. But if one is free before that,
+    ``read_ahead`` takes it and has the translator read the page image meanwhile: its card
+    would sit idle until the recognizer is done. It never queues for one, so a page
+    that is ready to translate isn't held up by one that isn't."""
+
+    def __init__(self) -> None:
+        self._sem = state.translate_sem  # kept: /admin can swap it while this page runs
+        self._held = False
+        self._reading: asyncio.Task | None = None
+
+    async def __aenter__(self) -> _TranslateTurn:
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        if self._held:
+            self._sem.release()
+
+    async def read_ahead(self, img, translator, plan: RunPlan) -> None:
+        if self._sem.locked() or not hasattr(translator, "prepare_page"):
+            return
+        await self._take()
+        self._reading = asyncio.create_task(run_in_threadpool(
+            prepare_page, img, translator=translator, src=plan.src, dst=plan.dst,
+            opt_translate=plan.opt_translate))
+
+    async def start(self) -> None:
+        if not self._held:
+            await self._take()
+
+    async def read(self) -> None:
+        """Wait for the head start to finish: a translation sent before that finds
+        nothing to pick up and reads the image a second time."""
+        if self._reading is not None:
+            await self._reading
+
+    async def _take(self) -> None:
+        await self._sem.acquire()
+        self._held = True
+
+
 def _decode_image(contents: str) -> Image.Image:
     """base64 string -> RGB PIL image; BadImageError on anything malformed."""
     try:
@@ -163,7 +206,8 @@ def _build_timing(*, t0, t_dec, t_det, t_lock, t_rec, t_sem, t_tsl, detect_ms, r
     """The per-stage ms breakdown from the pipeline's perf_counter marks. detect_ms/
     recognize_ms are the pure forwards from the two sync helpers; lockwait = wait for a
     recognize gate permit (detect is off the gate); semwait = queued on translate_sem;
-    translate = the actual ollama call. These spans don't sum exactly to total (residual
+    translate = the translator's call, and what is left of its head start on the page
+    (_TranslateTurn) when that outlasts the recognizer. These spans don't sum exactly to total (residual
     = engine resolve/first-load + threadpool handoff), which is fine for a breakdown."""
     return {
         "decode_ms": round((t_dec - t0) * 1000, 1),
@@ -209,20 +253,26 @@ async def run_page(plan: RunPlan, md5: str, contents: str, *, skip_translate: bo
         # RECOGNIZE under the gate (reader; up to K images' crops share the pool =
         # cross-image overlap). Translate runs off the gate (ollama is a separate
         # process), bounded so concurrent images don't overrun its parallel slots.
-        async with state.inference_gate.reader():
-            t_lock = time.perf_counter()
-            recognized, rec_sub = await run_in_threadpool(_recognize_sync, img, regions, plan)
-        t_rec = time.perf_counter()
-        if skip_translate:
-            # recognize-only: source with no translation; leave the translate spans at 0
-            # and don't cache (a translation-less result must not shadow a real one).
-            result = recognized_to_result(recognized)
-            t_sem = t_tsl = t_rec
-        else:
-            async with state.translate_sem:
+        async with _TranslateTurn() as turn:
+            if regions and not skip_translate:
+                await turn.read_ahead(img, translator, plan)
+            async with state.inference_gate.reader():
+                t_lock = time.perf_counter()
+                recognized, rec_sub = await run_in_threadpool(_recognize_sync, img, regions, plan)
+            t_rec = time.perf_counter()
+            if skip_translate:
+                # recognize-only: source with no translation; leave the translate spans at 0
+                # and don't cache (a translation-less result must not shadow a real one).
+                result = recognized_to_result(recognized)
+                t_sem = t_tsl = t_rec
+            else:
+                await turn.start()
                 t_sem = time.perf_counter()  # sem acquired: split our queue-wait from the actual call
+                if recognized:
+                    await turn.read()
                 result = await run_in_threadpool(_translate_sync, recognized, img, translator, plan)
-            t_tsl = time.perf_counter()
+                t_tsl = time.perf_counter()
+        if not skip_translate:
             cache.put_run(md5, *plan.cache_key, result)
         # Per-stage spans, returned so the /run_pipeline/ response can carry them
         # (headless tools/reports read this; the extension ignores the extra key).

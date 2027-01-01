@@ -231,6 +231,7 @@ cd packages/scanlation-server
   ([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)). 요청 시간 제한은 `SCANLATION_PAGE_TRANSLATE_HTTP_TIMEOUT`.
 
 번역기에 `translate_page(texts, page, …)`가 있으면([contracts.py](packages/scanlation-sdk/scanlation_sdk/contracts.py)의 `PageTranslator`) 코어가 쪽 그림을 넘긴다.
+`prepare_page(page, …)`까지 있으면(`PagePreparer`) 글자를 인식하는 동안 먼저 불러, 번역 서버가 그림을 미리 읽어 두게 한다.
 
 셋 다 사용자 튜닝 시스템 프롬프트 + 템플릿([scanlation_sdk/prompt.py](packages/scanlation-sdk/scanlation_sdk/prompt.py))
 공유: 번역만, OCR 오류 감안, 추론 한 문장.

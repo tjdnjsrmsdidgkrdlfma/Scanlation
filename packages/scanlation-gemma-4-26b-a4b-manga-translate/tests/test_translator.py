@@ -8,7 +8,7 @@ import json
 from PIL import Image
 
 from scanlation_gemma_4_26b_a4b_manga_translate.plugin import Gemma4MangaTranslator
-from scanlation_sdk.contracts import PageTranslator
+from scanlation_sdk.contracts import PagePreparer, PageTranslator
 
 
 def _tr(reply=lambda body: "x"):
@@ -81,10 +81,26 @@ def test_all_blank_makes_no_call():
     assert tr._bodies == []
 
 
+def test_prepare_reads_what_the_translation_opens_with():
+    # Anything that differs before the texts would make the server read the image again.
+    tr = _tr(lambda body: json.dumps({"t0": "x"}))
+    assert isinstance(tr, PagePreparer)
+    options = {"system_prompt": "SYS", "context": "ctx", "page_max_side": 200}
+    assert tr.prepare_page(_page(300, 400), "ja", "ko", options) is None
+    tr.translate_page(["一"], _page(300, 400), "ja", "ko", options)
+    ahead, real = tr._bodies
+    assert ahead["messages"][0] == real["messages"][0] and _user(ahead)[0] == _user(real)[0]
+    head, text = _user(ahead)[1]["text"], _user(real)[1]["text"]
+    assert 'context="ctx"' in head and text.startswith(head) and len(text) > len(head)
+    assert ahead["max_tokens"] == 0 and ahead["add_generation_prompt"] is False
+    assert "max_tokens" not in real and "add_generation_prompt" not in real
+
+
 TESTS = [
     test_page_goes_in_before_the_texts,
     test_page_is_scaled_to_the_longer_side,
     test_fallback_keeps_the_page,
     test_without_a_page_it_is_text_only,
     test_all_blank_makes_no_call,
+    test_prepare_reads_what_the_translation_opens_with,
 ]

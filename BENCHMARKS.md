@@ -16,7 +16,7 @@ recognize는 28쪽 291조각, translate는 그 가운데 9쪽이다.
 
 - 이어서 번역하면: 48쪽에 281초(쪽당 5.8초), 앞 번역기는 171초(3.6초). 둘 다 두 쪽씩 보냈고, 84°C부터 전력을 60W로 낮추며 쟀다.
 - 앱에 처음 보는 11쪽을 여섯 쪽씩 겹쳐 보내면 40.6초에 모두 끝난다(쪽당 3.7초, 번역은 두 쪽씩). 인식기가 내려가 있을 때의 첫 쪽은 8.9초다.
-- 이 절의 translate 시간은 초안 모델 없이 잰 것이다. 운영 유닛에는 초안 모델이 붙어 있고, 다른 여덟 쪽에서 한 쪽 평균이 5.55초에서 4.97초로 준다([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「초안 모델을 붙인다」).
+- 이 절의 translate 시간은 초안 모델도, 그림을 미리 읽는 것도 없이 잰 것이다. 운영에는 둘 다 들어 있다. 초안 모델은 다른 여덟 쪽에서 번역 한 쪽을 5.55초에서 4.97초로, 미리 읽기는 그 위에서 검출부터 번역까지를 네 컷 쪽 4.71 → 3.94초, 큰 쪽 8.91 → 8.20초로 줄인다([translate-quality.md](packages/scanlation-server/tools/translate-quality.md)의 「초안 모델을 붙인다」, 「그림은 글자를 인식하는 동안 읽혀 둔다」).
 - 큰 쪽은 그림과 원문을 읽는 데만 3초 안팎이 든다. 네 컷 쪽(420×1200)은 1.5초다.
 
 **다음 레버는 translate(83%)다.** 나머지 둘을 모두 없애도 한 쪽에 5초가 남는다.
@@ -275,6 +275,7 @@ llama.cpp로 옮긴 뒤 구성이 뒤집혀 **이제 vision prefill이 per-crop�
 | 앞 모델 | **`unsloth/gemma-4-26B-A4B-it-qat-GGUF`** — MoE(active 4B)라 26B인데도 빠르고 32GB에 넉넉, QAT quant. `llama.cpp-gemma-4-26B-A4B.service`를 켜고 `/admin`에서 `llama.cpp` 번역기를 고르면 쓴다(두 유닛은 함께 뜨지 않는다) |
 | 실측 | decode **75 t/s**(100W, 초안 모델 없이). 앞 모델은 100W에서 80.5, 150W에서 89.3 t/s(`--parallel 4` 기준선. 초기 raw 검증 89.88) · 대안 백엔드는 HIP 88.1 / ollama 83.4. 이 절의 커널·대역폭·백엔드 분석은 앞 모델로 쟀다 |
 | 초안 모델 | **기본 Gemma 4 26B-A4B의 MTP 초안, 두 토큰까지** — decode가 75 → 94 t/s로 오르고 번역은 그대로다. 세 토큰은 89 t/s로 덜 빠르다 |
+| 그림 미리 읽기 | **글자를 인식하는 동안 쪽 그림을 읽혀 둔다** — 한 쪽씩 볼 때 0.7~0.8초 준다. 번역 자리가 비어 있을 때만 한다 |
 | idle 언로드 | **적용 안 함** — amdgpu가 MI50엔 런타임 PM을 안 켜서(`control=on`, auto는 Vega20의 BACO를 대상에서 뺀다) D3에 못 가므로 VRAM을 놓아도 전력 이득이 없고, 첫 요청 재로드(~5초)만 붙는다. 절전이 실이득인 recognize(9060 XT)에는 socket activation으로 적용했다 |
 | 파이프라인 효과 | 이전 GPU(ollama) 대비 translate **1.62x**(1509 → 933ms 평균) |
 | thinking | **off가 필수** — 플러그인 `think` 기본 False. 켜면 같은 페이지가 958ms → 26.6초 |

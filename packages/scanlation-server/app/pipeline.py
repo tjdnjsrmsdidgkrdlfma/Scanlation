@@ -212,6 +212,18 @@ def _translate_all(
     return [translator.translate(t, src, dst, options) for t in texts]
 
 
+def prepare_page(page: Image.Image, *, translator: Translator, src: str, dst: str, opt_translate: dict[str, Any]) -> None:
+    """Give a translator that can use it (the SDK's PagePreparer) a head start on the page.
+    Never raises: without the head start the translation is slower, not wrong."""
+    t0 = time.perf_counter()
+    try:
+        translator.prepare_page(page, src, dst, opt_translate)
+    except Exception as e:  # noqa: BLE001 - translate_page does the whole job by itself
+        logger.warning("prepare %s failed (%s: %s)", getattr(translator, "name", "?"), type(e).__name__, e)
+        return
+    logger.info("prepare %s: %.0fms", getattr(translator, "name", "?"), (time.perf_counter() - t0) * 1000)
+
+
 def translate_regions(
     recognized: list[tuple[str, Region]],
     *,

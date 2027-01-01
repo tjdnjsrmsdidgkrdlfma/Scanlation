@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import threading
+import time
 
-from tests.helpers import run
+from tests.fake_engines import DummyTranslator
+from tests.helpers import client, payload, run
 
 
 def _asyncio_complaints(coro_factory):
@@ -107,11 +110,135 @@ def test_decode_image_raises_bad_image():
         pass
 
 
+class _Preparer(DummyTranslator):
+    """Logs when the head start and the translation begin and end."""
+    fail = False
+
+    def __init__(self, log, read_s=0.0):
+        super().__init__()
+        self.log, self.read_s = log, read_s
+
+    def prepare_page(self, page, src, dst, options):
+        self.log.append("read")
+        time.sleep(self.read_s)
+        if self.fail:
+            raise RuntimeError("server is gone")
+        self.log.append("read done")
+
+    def translate_page(self, texts, page, src, dst, options):
+        self.log.append("translate")
+        return [f"[{dst}] {t}" for t in texts]
+
+
+def _run_pages(translator, colors, *, log, permits=1, busy=False, recognize=None, **kw):
+    """run_page over blank pages at once with ``translator``, on a fresh ``permits``-wide
+    translate_sem (``busy``: one permit already taken). Returns (results, free permits)."""
+    import app.orchestrator as orch
+    from app.registry import registry
+    from app.state import state
+
+    client()  # installs the fakes
+    saved = (orch._recognize_sync, state.translate_sem, registry.get)
+
+    def recognizing(img, regions, plan):
+        log.append("recognize")
+        out = (recognize or saved[0])(img, regions, plan)
+        log.append("recognize done")
+        return out
+
+    async def main():
+        state.translate_sem = sem = asyncio.Semaphore(permits)
+        if busy:
+            await sem.acquire()
+            asyncio.get_running_loop().call_later(0.1, sem.release)
+        pages = [payload(color=c) for c in colors]
+        out = await asyncio.gather(
+            *(orch.run_page(orch.make_plan(None), p["md5"], p["b64"], **kw) for p in pages),
+            return_exceptions=True)
+        return out, sem._value
+
+    orch._recognize_sync = recognizing
+    registry.get = lambda role, name: translator if role == "translator" else saved[2](role, name)
+    try:
+        return asyncio.run(main())
+    finally:
+        orch._recognize_sync, state.translate_sem, registry.get = saved
+
+
+def test_page_is_read_while_it_is_recognized():
+    """The head start runs alongside the recognizer, and the translation waits for the
+    end of it even when the recognizer is done first."""
+    log = []
+    both = threading.Barrier(2, timeout=5)  # passes only if the two overlap
+
+    class Reader(_Preparer):
+        def prepare_page(self, *a):
+            both.wait()
+            super().prepare_page(*a)
+
+    def recognize(img, regions, plan):
+        both.wait()
+        return [("一", regions[0])], {"recognize_ms": 1.0}
+
+    (got,), free = _run_pages(Reader(log, read_s=0.1), [(1, 2, 3)], log=log, recognize=recognize)
+    assert got[0][0]["destination"] == "[ko] 一" and free == 1
+    assert log.index("recognize done") < log.index("read done") < log.index("translate")
+
+
+def test_no_head_start_when_the_translator_is_busy():
+    """It takes a free permit, it doesn't queue for one — and the page still translates."""
+    log = []
+    (got,), free = _run_pages(_Preparer(log), [(1, 2, 4)], log=log, busy=True)
+    assert got[0][0]["destination"] == "[ko] REGION-0" and free == 1
+    assert log == ["recognize", "recognize done", "translate"]
+
+
+def test_failed_head_start_does_not_fail_the_page():
+    log = []
+    tr = _Preparer(log)
+    tr.fail = True
+    (got,), free = _run_pages(tr, [(1, 2, 5)], log=log)
+    assert got[0][0]["destination"] == "[ko] REGION-0" and free == 1
+
+
+def test_head_start_gives_its_permit_back():
+    """However the page ends: recognizer error, nothing recognized, or several pages at
+    once of which only the first finds a free permit."""
+    def boom(img, regions, plan):
+        raise RuntimeError("recognizer died")
+
+    log = []
+    (got,), free = _run_pages(_Preparer(log), [(1, 2, 6)], log=log, recognize=boom)
+    assert isinstance(got, RuntimeError) and free == 1
+
+    log = []
+    (got,), free = _run_pages(_Preparer(log), [(1, 2, 7)], log=log,
+                              recognize=lambda img, regions, plan: ([], {"recognize_ms": 1.0}))
+    assert got[0] == [] and free == 1 and "translate" not in log
+
+    log = []
+    got, free = _run_pages(_Preparer(log, read_s=0.05), [(1, 3, n) for n in range(3)], log=log)
+    assert all(len(r[0]) == 2 for r in got) and free == 1
+    assert log.count("read") == 1 and log.count("translate") == 3
+
+
+def test_recognize_only_run_does_not_read_the_page():
+    log = []
+    (got,), free = _run_pages(_Preparer(log), [(1, 2, 8)], log=log, skip_translate=True)
+    assert got[0][0]["destination"] == "" and free == 1
+    assert log == ["recognize", "recognize done"]
+
+
 TESTS = [
     test_run_deduped_shares_one_computation,
     test_run_deduped_shares_one_failure_with_its_waiters,
     test_run_deduped_solo_failure_leaves_no_unretrieved_future,
     test_decode_image_raises_bad_image,
+    test_page_is_read_while_it_is_recognized,
+    test_no_head_start_when_the_translator_is_busy,
+    test_failed_head_start_does_not_fail_the_page,
+    test_head_start_gives_its_permit_back,
+    test_recognize_only_run_does_not_read_the_page,
 ]
 
 if __name__ == "__main__":

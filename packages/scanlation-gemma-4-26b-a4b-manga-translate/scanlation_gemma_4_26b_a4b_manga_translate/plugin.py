@@ -9,6 +9,11 @@ Served by a ``llama-server`` holding the model AND its mmproj, over
 ``/v1/chat/completions``. The endpoint is the same LLAMACPP_ENDPOINT the llama.cpp
 translator uses: one card holds one translation model, so only one of their servers is
 up at a time. Prompt, batch JSON shape and per-text fallback are the SDK's.
+
+The image comes before the texts in the request, and llama-server picks up a prompt where
+an earlier one agrees with it. So ``prepare_page`` has it read the image while the texts
+are still being recognized, which leaves 0.4s of reading to the translation itself
+instead of 1.5s (a 420x1200 strip) to 3s (a spread).
 """
 from __future__ import annotations
 
@@ -20,6 +25,7 @@ from typing import Any
 from PIL import Image
 
 from scanlation_sdk.http_translator import COMMON_LLM_OPTIONS, HttpTranslatorBase
+from scanlation_sdk.prompt import DEFAULT_SYSTEM_PROMPT, batch_prompt_head
 
 # Where translate_page hands the encoded page to _body, through the per-call options.
 _PAGE = "page_image_url"
@@ -75,6 +81,19 @@ class Gemma4MangaTranslator(HttpTranslatorBase):
             return self.translate_batch(texts, src, dst, options)  # no model call: skip the encode
         max_side = self.resolve_options(options)["page_max_side"]
         return self.translate_batch(texts, src, dst, {**options, _PAGE: _data_url(page, max_side)})
+
+    def prepare_page(self, page: Image.Image, src: str, dst: str, options: dict[str, Any]) -> None:
+        """Have the server read translate_page's request up to where the texts begin."""
+        options = self.resolve_options(options)
+        system = options.get("system_prompt") or DEFAULT_SYSTEM_PROMPT
+        body = self._body(system, batch_prompt_head(src, dst, options.get("context", "")),
+                          {**options, _PAGE: _data_url(page, options["page_max_side"])})
+        body["max_tokens"] = 0
+        # The server can only resume a few tokens short of where this prompt ends. With the
+        # template's "now answer" tail on it, that point is past the last shared token and
+        # the image is read all over again.
+        body["add_generation_prompt"] = False
+        self._post("/v1/chat/completions", body)
 
     def _body(self, system: str, prompt: str, options: dict) -> dict:
         content: Any = prompt
