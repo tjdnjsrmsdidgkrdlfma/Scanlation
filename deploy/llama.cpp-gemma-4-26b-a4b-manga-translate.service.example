@@ -16,7 +16,10 @@ Environment="GGML_VK_VISIBLE_DEVICES=1"
 # in every request it finishes eight pages in 31s where the older one takes 41s.
 # --mmproj is the vision encoder: without it the page image in each request is refused.
 # It is the stock Gemma 4 one; the fine-tune did not change it.
-ExecStart=/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080
+# --spec-*: a small draft model guesses up to two tokens ahead and this model checks them in one
+# pass, so it writes 94 t/s instead of 75 and every token is still this model's own choice.
+# It is the draft head made for the stock Gemma 4 26B-A4B (unsloth, MTP/mtp-gemma-4-26B-A4B-it-Q4_0.gguf).
+ExecStart=/opt/llama/llama.cpp-next/build-vulkan/bin/llama-server --alias gemma-4-26b-a4b-manga-translate -m /opt/models/gguf/gemma-4-manga-translate/gemma-4-26b-a4b-manga-translate-q4_0.gguf --mmproj /opt/models/gguf/gemma-4-manga-translate/mmproj-BF16.gguf -ngl 99 -c 16384 --parallel 4 --n-predict 1024 --host 0.0.0.0 --port 8080 --spec-type draft-mtp --spec-draft-model /opt/models/gguf/gemma-4-manga-translate/mtp-gemma-4-26B-A4B-it-Q4_0.gguf --spec-draft-n-max 2 --spec-draft-p-min 0.20
 Restart=on-failure
 
 [Install]

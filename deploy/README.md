@@ -99,7 +99,7 @@ YomiFrame v2 한 벌도 같은 drop-in 넷을 쓴다 — 위 명령에서 이름
 │   └── hub/models--…
 └── gguf/                     손으로 넣거나 변환한 GGUF
     ├── paddleocr-vl/         recognize 두 벌 (모델 + mmproj)
-    ├── gemma-4-manga-translate/  translate, 만화용 Gemma 4 (모델 + mmproj)
+    ├── gemma-4-manga-translate/  translate, 만화용 Gemma 4 (모델 + mmproj + 초안 모델)
     └── qwen4/                translate 후보 (translate-swap.sh로 시험)
 ```
 
