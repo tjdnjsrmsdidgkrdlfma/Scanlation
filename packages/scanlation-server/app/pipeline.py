@@ -15,9 +15,7 @@ from typing import Any, TypedDict
 from PIL import Image
 
 from scanlation_sdk.context import LANG_RTL
-from scanlation_sdk.contracts import (
-    BatchTranslator, Detector, PageTranslator, Recognizer, Region, Translator,
-)
+from scanlation_sdk.contracts import BatchTranslator, Detector, Recognizer, Region, Translator
 from .geometry import deskew_crop
 
 logger = logging.getLogger("scanlation.pipeline")
@@ -202,9 +200,13 @@ def _translate_all(
     texts: list[str], page: Image.Image, src: str, dst: str, translator: Translator, options: dict
 ) -> list[str]:
     """Translate a whole image's texts: with the page itself when the translator reads
-    it, else in one batch when it has that path, else text by text (the test dummy)."""
-    if isinstance(translator, PageTranslator):
-        return translator.translate_page(texts, page, src, dst, options)
+    it, else in one batch when it has that path, else text by text (the test dummy).
+
+    PageTranslator is looked up by its method, not imported: the SDK that gets imported
+    is the one in the plugins volume, which can be older than this server."""
+    translate_page = getattr(translator, "translate_page", None)
+    if translate_page is not None:
+        return translate_page(texts, page, src, dst, options)
     if isinstance(translator, BatchTranslator):
         return translator.translate_batch(texts, src, dst, options)
     return [translator.translate(t, src, dst, options) for t in texts]
