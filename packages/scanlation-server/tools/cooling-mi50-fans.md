@@ -77,7 +77,7 @@
 
   ![쉬라우드에서 카드가 들어가는 쪽. 안쪽 폭 98.0 mm, 안쪽 두께 39.75 mm, 깊이 8 mm, 전원 단자 자리 41 mm](mi25-shroud-socket.svg)
 
-  MI50 카드 끝의 실측치는 찾지 못했다. MI50의 덮개를 떼고 대신 씌우는 공개 도면 둘은 폭이 [98.5 mm](https://github.com/roackim/mi50-92mm-shroud)와 [99.5 mm](https://cults3d.com/en/3d-model/various/mi50-graphics-card-cooling-modification-built-in-turbo-fan-litvml)다. 카드 덮개도 그만하다면 안쪽 폭 98.0 mm에 들어가지 않는다 — 카드를 재어 확인한다.
+  MI50 카드 끝의 실측치는 찾지 못했다. MI50의 덮개를 떼고 대신 씌우는 공개 도면 둘은 폭이 [98.5 mm](https://github.com/roackim/mi50-92mm-shroud)와 [99.5 mm](https://cults3d.com/en/3d-model/various/mi50-graphics-card-cooling-modification-built-in-turbo-fan-litvml)다. 다만 껴 보면 좁은 것이 아니라 오히려 헐렁하다(사용자). 헐거운 쪽이 폭인지 두께인지는 카드를 재어 확인한다.
 - **쉬라우드가 없으면 이 Task 건너뛰고 "쉬라우드 대기 중" 명시 보고.** 맨 팬 상태의 **절대 온도**는 정압 누설로 무의미하므로 측정하지 않는다. 단 **열저항 특성화는 예외**다 — 맨팬 상태에서도 전도 항과 대류 항이 갈라지고, 그게 쉬라우드가 넘을 수 없는 상한을 알려준다(§팬 속도별 열저항).
 - **절차** — 정상상태 로깅은 쓸 수 없다. 평형이 안전 범위 밖이라 "정상상태까지 대기 후 10분 로깅"은 가드에 잘려 첫 분도 못 채운다. 대신 [bench_cooling_ab.py](bench_cooling_ab.py)로 **결합도**를 구성마다 잰다:
   1. `--label shroud2 --sweep 26,77,102,128` — 구성마다 같은 듀티 집합, 같은 부하(P=4), 같은 게이트(70→80°C).
