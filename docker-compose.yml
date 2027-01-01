@@ -61,7 +61,9 @@ services:
       LLAMACPP_RECOGNIZE_ENDPOINT: http://host.docker.internal:8090
       # PaddleOCR-VL-1.8-manga-yomiframe-v2's own llama-server.
       LLAMACPP_YOMIFRAME_ENDPOINT: http://host.docker.internal:8092
-      SCANLATION_HTTP_TIMEOUT: 10
+      # 20s, not the code default of 10: a hot MI50 runs at 60 W (deploy/mi50-fan.example),
+      # where pages sent two at a time took longer than 10s and were sent again text by text.
+      SCANLATION_HTTP_TIMEOUT: 20
       SCANLATION_HTTP_LIST_TIMEOUT: 4   # shorter timeout for the /admin model-list probe
     extra_hosts:
       - "host.docker.internal:host-gateway"   # reach host services from the container (Linux)
