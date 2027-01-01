@@ -19,7 +19,7 @@
 | `gpu-hold@llama.cpp-PaddleOCR-VL-For-Manga.service.d/gpu-hold.conf.example` | 곁 유닛 — recognize 대신 9060 XT 줄을 쥔다. 이 파일은 줄에 보일 이름 | ✗ (recognize 서버가 띄움) |
 | `GPU-powercap.service.example` | 부팅 시 전력 캡 | ✅ |
 | `nct6687-load.service.example` | MI50 팬 제어용 `nct6687` 로드(재시도) | ✅ |
-| `mi50-fan.service.example` + `mi50-fan.example` | MI50 junction 온도로 팬(`pwm4`) 제어 | ✅ |
+| `mi50-fan.service.example` + `mi50-fan.example` | MI50 junction 온도로 팬(`pwm4`)과 전력 캡(100W ↔ 60W) 제어 | ✅ |
 | `ollama.service.example` | **미배포** — 기각 기록용 | ✗ |
 
 **recognize 두 벌은 함께 깔아 둔다.** 소켓은 둘 다 듣고 있고, 카드를 쓰는 것은 `/admin`에서 고른 인식기 쪽뿐이다. 본체끼리 `Conflicts=`로 묶여 있어 한쪽이 뜨면 다른 쪽이 내려간다 — 묶지 않으면 앞의 것이 마지막 요청 뒤 5분 동안 9060 XT 줄을 쥐고 있어, 인식기를 바꾼 직후의 요청이 거절된다.

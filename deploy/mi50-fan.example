@@ -40,7 +40,13 @@
 #    the card.
 # 2. A suspended card answers hwmon reads with EBUSY rather than waking. A
 #    suspended card gets the floor duty -- it makes no heat.
-# Every read also re-applies the 150 W power cap if it is missing, since a
+# Power cap: 100 W, and 60 W from HOT until the card is back under COOL. At this fan
+# ceiling 100 W of unbroken load has no equilibrium below the card's 100 C limit, while
+# 60 W settles around 78 C, so a long chapter slows down instead of overheating.
+# A single hot read is enough: the sensor jumps now and then, and a few seconds at
+# 60 W cost less than waiting for a second read while the card climbs 3 C.
+#
+# Every read also re-applies the power cap if it is missing, since a
 # suspend powers the SMU down and GPU-powercap.service only writes it at boot.
 # With power/control=on (the default without runpm=1) reading never stops.
 set -u
@@ -50,7 +56,10 @@ MINTEMP=60
 MAXTEMP=80
 MINPWM=26
 MAXPWM=74
-CAP=100000000
+CAP=100000000     # W x 1e6
+HOTCAP=60000000
+HOT=84
+COOL=78
 INTERVAL=5
 IDLE_READS=3   # idle+cool reads in a row before reading stops
 WAKE_CHECKS=3  # "active" polls in a row before reading resumes
@@ -91,7 +100,7 @@ park() {
 trap park EXIT
 trap 'exit 0' TERM INT HUP
 
-mode=read idle=0 woke=0 fails=0
+mode=read idle=0 woke=0 fails=0 cap=$CAP
 echo "start: fan=$N gpu=$H"
 while :; do
     st=$(cat "$GPU/power/runtime_status")
@@ -118,8 +127,9 @@ while :; do
         elif t=$(cat "$H/temp2_input" 2>/dev/null); then
             t=$((t / 1000))
             setpwm "$(curve $t)"
-            c=$(cat "$H/power1_cap" 2>/dev/null) && [ "$c" != $CAP ] &&
-                echo $CAP > "$H/power1_cap" && echo "power cap was $c -- set to $CAP"
+            if (( t >= HOT )); then cap=$HOTCAP; elif (( t < COOL )); then cap=$CAP; fi
+            c=$(cat "$H/power1_cap" 2>/dev/null) && [ "$c" != $cap ] &&
+                echo $cap > "$H/power1_cap" && echo "${t}C -- power cap $c -> $cap"
             busy=$(cat "$GPU/gpu_busy_percent" 2>/dev/null || echo 100)
             if [ "$ctl" = auto ] && (( busy == 0 && t < MINTEMP )); then
                 idle=$((idle + 1))
