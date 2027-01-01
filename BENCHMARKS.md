@@ -14,7 +14,7 @@
 
 recognize는 28쪽 291조각, translate는 그 가운데 9쪽이다.
 
-- 이어서 번역하면: 48쪽에 281초(쪽당 5.8초), 앞 번역기는 171초(3.6초). 둘 다 두 쪽씩 보냈다.
+- 이어서 번역하면: 48쪽에 281초(쪽당 5.8초), 앞 번역기는 171초(3.6초). 둘 다 두 쪽씩 보냈고, 84°C부터 전력을 60W로 낮추며 쟀다.
 - 앱에 처음 보는 11쪽을 여섯 쪽씩 겹쳐 보내면 40.6초에 모두 끝난다(쪽당 3.7초, 번역은 두 쪽씩). 인식기가 내려가 있을 때의 첫 쪽은 8.9초다.
 - 큰 쪽은 그림과 원문을 읽는 데만 3초 안팎이 든다. 네 컷 쪽(420×1200)은 1.5초다.
 
@@ -274,7 +274,7 @@ llama.cpp로 옮긴 뒤 구성이 뒤집혀 **이제 vision prefill이 per-crop�
 | 파이프라인 효과 | 이전 GPU(ollama) 대비 translate **1.62x**(1509 → 933ms 평균) |
 | thinking | **off가 필수** — 플러그인 `think` 기본 False. 켜면 같은 페이지가 958ms → 26.6초 |
 | 폭주 방어 | 플러그인 `dry_multiplier` 0.8(근본) + 유닛 `--n-predict 1024`(백스톱) |
-| 전력 캡 | **100W, junction 84°C부터 78°C로 식을 때까지 60W** — 쉬지 않고 48쪽을 번역해도 85°C에서 멈춘다([cooling-mi50-fans.md](packages/scanlation-server/tools/cooling-mi50-fans.md)). 150W는 225W와 속도가 같지만 지금 팬으로는 지속 부하를 못 식힌다 |
+| 전력 캡 | **100W** — 여덟 쪽 묶음이 84°C쯤에서 끝난다. 한 권을 쉬지 않고 번역하면 100°C까지 오른다([cooling-mi50-fans.md](packages/scanlation-server/tools/cooling-mi50-fans.md)의 「쉬지 않고 번역하면」). 150W는 225W와 속도가 같지만 더 뜨겁다 |
 | 서버 설정 | `-c 16384 --parallel 4` — 슬롯 비용은 4→8 사이가 절벽(-17%)이고 1~4는 평평하다 |
 | GPU 핀 | 두 llama-server를 각각 **`Environment=GGML_VK_VISIBLE_DEVICES=<N>`** 로. `--device`는 쓰지 않는다(mtmd 비전 인코더가 다른 카드로 샌다) |
 | 운영 동시성 | **2** — 서버 게이트 `translate_concurrency`. 여덟 쪽이 1 → 39.7초, 2 → 30.9초, 4 → 28.1초인데 4는 첫 쪽이 5.6초 늦게 나오고 더 뜨겁다 |
