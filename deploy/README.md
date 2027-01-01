@@ -56,6 +56,7 @@ systemctl enable --now llama.cpp-gemma-4-26B-A4B.service   # Conflicts=가 앞�
 
 - **공용 줄이 먼저 깔려 있어야 한다** — `/usr/local/bin/gpu`, `/usr/local/lib/gpugate/`, 곁 유닛 틀 `/etc/systemd/system/gpu-hold@.service`, 상태 폴더 설정 `/etc/tmpfiles.d/gpu.conf`. 원본과 까는 법은 이 저장소가 아니라 MyLife 저장소의 `server/gpu/`다. 없이 drop-in만 걸면 곁 유닛이 뜨지 못해 recognize도 뜨지 않는다.
 - **recognize는 기다리지 않는다.** 일괄 작업이 카드를 쥔 동안 들어온 요청은 연결이 바로 닫혀 실패하고, 그 페이지는 500이 된다. 거절될 때마다 저널에 `못 잡음 Scanlation 글자 인식 — 9060 XT 주인: …`이 남는다(`journalctl -t gpu`). 거절된 곁 유닛은 `failed`로 남고, 다음에 잡으면 풀린다.
+- **translate는 줄에 서지 않는다.** 쪽 그림을 읽는 부분(비전 인코더)만 이 카드에 있고, 글자를 인식하는 동안 쪽마다 1초쯤 함께 돈다. 늘 떠 있어 줄에 세울 수 없으므로 「한 번에 하나」의 예외로 두고, 공용 줄도 이 유닛을 세지 않는다(`gpugate.py`의 `RESIDENT`). 카드가 멈추면 recognize의 watchdog이 둘 다 다시 띄운다. 예외를 걷으려면 translate 유닛에서 `--device Vulkan0 --mmproj-device Vulkan1`을 빼고 `GGML_VK_VISIBLE_DEVICES=1`로 둔다.
 - **recognize가 떠 있으면 일괄 작업이 기다린다.** 곁 유닛은 서버가 떠 있는 동안(마지막 요청 5분 뒤까지) 줄을 쥐고, 서버가 유휴로 내려가면 같이 내려가 놓는다. 기다리는 쪽은 「Scanlation 글자 인식 — 요청이 끊기고 5분 뒤 내려간다」를 1분마다 찍는다.
 - **llama-server가 죽어 `Restart=on-failure`로 다시 뜰 때는 곁 유닛도 다시 뜬다.** 그 사이(30초) 줄이 비므로, 기다리던 일괄 작업이 먼저 잡으면 recognize의 재시작은 거절된다.
 
